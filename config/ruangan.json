@@ -1,0 +1,19 @@
+{
+  "ruangan": [
+    { "id": "operasional", "nama": "Operasional Boomboo", "folder": ["C:\\projects\\boomboo-operations", "C:\\projects\\boomboo-operations-s99", "C:\\projects\\boomboo-operations-s99main"] },
+    { "id": "eaats", "nama": "Eaats Dashboard", "folder": ["C:\\projects\\EATS-DASHBOARD"] },
+    { "id": "marketing", "nama": "Marketing Dashboard", "folder": ["C:\\projects\\boombo-dashboard"] },
+    { "id": "pos", "nama": "POS Boomboo", "folder": ["C:\\projects\\pos_boomboo"] },
+    { "id": "absensi", "nama": "Absensi", "folder": ["C:\\projects\\absensi"] },
+    { "id": "membership", "nama": "BoomBoo Membership", "folder": ["C:\\projects\\boomboo-membership"] },
+    { "id": "visit-panorama", "nama": "Visit Panorama", "folder": ["C:\\projects\\visit-panorama"] },
+    { "id": "pld", "nama": "PLD Dashboard", "folder": ["C:\\projects\\PLD-dashboard"] },
+    { "id": "interaktif", "nama": "BoomBoo Interaktif", "folder": ["C:\\projects\\boomboo-interaktif"] },
+    { "id": "tanidata", "nama": "Tanidata", "folder": ["C:\\projects\\tani-data"] },
+    { "id": "kantor-digital", "nama": "Kantor Digital", "folder": ["C:\\projects\\kantor-digital"] }
+  ],
+  "ruanganLain": { "id": "lain", "nama": "Project lain" },
+  "bacaTranskrip": true,
+  "menganggurSetelahMenit": 10,
+  "hapusSetelahMenit": 120
+}

@@ -4,5 +4,26 @@
   "version": "0.1.0",
   "type": "module",
   "description": "Kantor Digital Lutfi: kantor pixel art 2D (Phaser 4) yang menampilkan agent Claude Code sebagai karakter.",
-  "scripts": {}
+  "scripts": {
+    "dev": "vite",
+    "build": "vite build",
+    "server": "node server/index.js",
+    "simulasi": "node skrip/simulasi.js",
+    "aset": "node skrip/buat-aset.js",
+    "cek": "node skrip/cek-layar.js"
+  },
+  "dependencies": {
+    "chokidar": "^6.0.0",
+    "easystarjs": "^0.4.4",
+    "phaser": "^4.2.1",
+    "phaser4-rex-plugins": "^4.2.0",
+    "ws": "^8.23.0"
+  },
+  "devDependencies": {
+    "@napi-rs/canvas": "^1.2.1",
+    "free-tex-packer-core": "^0.5.0",
+    "playwright": "^1.65.1",
+    "sharp": "^0.35.5",
+    "vite": "^8.3.8"
+  }
 }
