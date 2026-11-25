@@ -1,0 +1,8 @@
+{
+  "name": "kantor-visual",
+  "private": true,
+  "version": "0.1.0",
+  "type": "module",
+  "description": "Kantor Digital Lutfi: kantor pixel art 2D (Phaser 4) yang menampilkan agent Claude Code sebagai karakter.",
+  "scripts": {}
+}
