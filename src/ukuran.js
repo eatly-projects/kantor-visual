@@ -11,7 +11,7 @@ export const FRAME = { jalan: [0, 1, 2, 1], diam: 1, ketik: [3, 4], baca: [5, 6]
 
 // Lembar ikon gelembung di atas kepala.
 export const IKON = {
-  berpikir: 0, baca: 1, menunggu: 2, selesai: 3, santai: 4, uji: 5, rencana: 6, desain: 7, kopi: 8,
+  berpikir: 0, baca: 1, menunggu: 2, selesai: 3, santai: 4, uji: 5, rencana: 6, desain: 7, kopi: 8, kertas: 9, tanya: 10,
 };
 
 // Anggota tim tiap ruangan project.

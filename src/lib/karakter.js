@@ -1,6 +1,7 @@
 // Satu orang di kantor: berjalan mengikuti jalur (4 arah), duduk di kursi/sofa/bar,
 // mengetik, membaca, berdiri di papan tulis, dengan gelembung status di atas kepala.
 
+import Phaser from 'phaser';
 import { TILE, FRAME_PER_ORANG, IKON } from '../ukuran.js';
 
 const KECEPATAN = 52; // pixel dunia per detik
@@ -44,10 +45,32 @@ export class Karakter {
       fontFamily: 'system-ui, Segoe UI, sans-serif', fontSize: '12px', color: '#ffffff',
       backgroundColor: 'rgba(24, 22, 32, 0.82)', padding: { x: 5, y: 2 }, resolution: 2,
     }).setOrigin(0.5, 0).setDepth(9001).setVisible(false);
+
+    // bisa diklik: kursor berubah, disorot saat disentuh mouse
+    this.sejak = Date.now(); // kapan kegiatan sekarang dimulai (untuk "udah 5 menit")
+    this.disorot = false;
+    this.bawah = this.y;
+    this.cincin = scene.add.ellipse(this.x, this.y, 15, 6, 0xe8c987, 0.28).setStrokeStyle(1.5, 0xe8c987, 1).setVisible(false);
+    this.sprite.setInteractive({ useHandCursor: true });
+    this.sprite.on('pointerover', () => this.sorot(true));
+    this.sprite.on('pointerout', () => this.sorot(false));
   }
 
   setStatus(status) {
+    if (status !== this.status) this.sejak = Date.now();
     this.status = status;
+  }
+
+  sorot(nyala) {
+    this.disorot = nyala;
+    if (nyala) this.sprite.setTint(0x40382a).setTintMode(Phaser.TintModes.ADD);
+    else this.sprite.clearTint();
+    this.cincin.setVisible(nyala && this.sprite.visible);
+  }
+
+  // titik di atas kepala, untuk ekor gelembung bicara
+  kepala() {
+    return { x: Math.round(this.x), y: Math.round(this.bawah - 29) };
   }
 
   jalanKe(jalur, tujuan) {
@@ -100,6 +123,8 @@ export class Karakter {
     else if (p === 'sofa') { bawah = this.ty * TILE + TILE - 1; kedalaman = this.ty * TILE + TILE + 1; }
     else if (p === 'belakang') { bawah = this.ty * TILE + TILE - 2; kedalaman = this.ty * TILE + 14; }
     this.sprite.setPosition(Math.round(this.x), Math.round(bawah)).setDepth(kedalaman);
+    this.bawah = bawah;
+    if (this.disorot) this.cincin.setPosition(Math.round(this.x), Math.round(bawah - 2)).setDepth(kedalaman - 0.5);
 
     const anim = this.pilihAnim(p);
     if (!this.sprite.anims.currentAnim || this.sprite.anims.currentAnim.key !== anim.kunci) this.sprite.play(anim.kunci);
@@ -114,8 +139,8 @@ export class Karakter {
       this.ikon.setFrame(frame).setVisible(true).setPosition(Math.round(this.x + 7), Math.round(bawah - 27 + lompat));
     }
 
-    // label nama: ukuran tetap di layar, hanya saat diperbesar
-    const tampil = zoom >= 2.2 && !this.pergi && this.sprite.visible;
+    // label nama: ukuran tetap di layar, saat diperbesar atau saat disentuh mouse
+    const tampil = (zoom >= 2.2 || this.disorot) && !this.pergi && this.sprite.visible;
     this.label.setVisible(tampil);
     if (tampil) this.label.setScale(1 / zoom).setPosition(Math.round(this.x), Math.round(bawah + 1));
   }
@@ -136,6 +161,8 @@ export class Karakter {
 
   pilihIkon() {
     if (this.pergi) return null;
+    if (this.membawa) return IKON.kertas; // sedang mengantar tugas, tampil juga saat berjalan
+    if (this.tanyaSampai && Date.now() < this.tanyaSampai) return IKON.tanya; // Asisten bertanya ke Lutfi
     if (this.status === 'waiting-permission') return IKON.menunggu; // selalu tampil, penting
     if (this.jalur.length) return null;
     if (this.ikonTambahan != null) return this.ikonTambahan;
@@ -147,5 +174,6 @@ export class Karakter {
     this.sprite.destroy();
     this.ikon.destroy();
     this.label.destroy();
+    this.cincin.destroy();
   }
 }

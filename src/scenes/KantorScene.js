@@ -7,6 +7,14 @@ import { TILE, FRAME_PER_ORANG, ARAH, FRAME, IKON, TIM } from '../ukuran.js';
 import { Karakter } from '../lib/karakter.js';
 import { Kamera } from '../lib/kamera.js';
 import { toko } from '../lib/toko.js';
+import { GelembungBicara } from '../lib/gelembungBicara.js';
+import { kalimatKarakter, pilih } from '../lib/obrolan.js';
+
+// benda yang bisa diklik untuk kalimat lucu: nama gambar -> kolam kalimat
+const BENDA_BICARA = {
+  'bar-kiri': 'bar', 'bar-tengah': 'bar', 'bar-kanan': 'bar', 'mesin-kopi': 'bar',
+  'papan-tulis': 'papan', akuarium: 'akuarium', 'air-mancur': 'air-mancur',
+};
 
 const PRIORITAS = { 'waiting-permission': 7, typing: 6, testing: 6, planning: 5, reading: 4, thinking: 3, done: 2, idle: 1 };
 const PENGEMBARA_MAKS = 3;
@@ -54,6 +62,7 @@ export class KantorScene extends Phaser.Scene {
     this.tinggi = peta.heightInPixels;
     if (this.fase.malam) this.tukarJendelaMalam();
 
+    this.bicara = new GelembungBicara(this);
     this.taruhPerabot();
     this.buatGrid();
     this.bacaTitik();
@@ -68,9 +77,15 @@ export class KantorScene extends Phaser.Scene {
     const kursiAsisten = this.titikAsisten.kursi;
     this.asisten = new Karakter(this, { lembar: this.indeks.asisten[0], nama: 'Asisten Pribadi', peran: 'asisten', tx: kursiAsisten.tx, ty: kursiAsisten.ty });
     this.asisten.jalanKe([], { jenis: 'kursi', ...kursiAsisten, posisi: 'kursi' });
+    this.pasangKlik(this.asisten);
 
     this.tim = new Map(); // id ruang -> { anggota: Map, penugasan: Map, aktif }
-    toko.dengar(() => this.samakan());
+    this.tamu = new Set(); // karakter sementara (misalnya Manajer Proyek yang keluar menerima tugas)
+    this.misiAntre = [];
+    toko.dengar((p) => {
+      if (p && p.jenis === 'asisten') this.terimaKabar(p.kabar);
+      else this.samakan();
+    });
     this.samakan();
     this.time.addEvent({ delay: 3000, loop: true, callback: () => this.aturJalanJalan() });
 
@@ -80,11 +95,30 @@ export class KantorScene extends Phaser.Scene {
       karakter: () => this.semuaKarakter().map((k) => ({
         nama: k.nama, ruang: k.ruang || 'asisten', peran: k.peran, status: k.status, x: Math.round(k.x), y: Math.round(k.y),
         anim: k.sprite.anims.currentAnim ? k.sprite.anims.currentAnim.key : null, berjalan: k.berjalan(), tujuan: k.tujuan ? k.tujuan.jenis : null,
+        ikon: k.ikon.visible ? Number(k.ikon.frame.name) : null, misi: Boolean(k.misi),
       })),
       fokus: (id) => this.fokusRuang(id),
       lihatSemua: () => this.kamera.lihatSemua(),
+      // dipanggil papan HUD saat ukurannya berubah: kalau sedang melihat seluruh lantai, atur ulang
+      tataUlang: () => { if (this.kamera.modeSemua) this.kamera.lihatSemua(false); },
       zoom: (f) => this.kamera.tombolZoom(f),
       ruang: () => [...this.daerah.values()].map((d) => ({ id: d.id, nama: d.nama, jenis: d.jenis })),
+      // untuk tes otomatis: posisi orang di layar (untuk gerakan mouse sungguhan) dan isi gelembung bicara
+      posisiLayar: (ruang, peran) => {
+        const k = this.semuaKarakter().find((x) => (ruang === 'asisten' ? x === this.asisten : x.ruang === ruang) && (!peran || x.peran === peran) && x.sprite.visible && !x.berjalan());
+        if (!k) return null;
+        const cam = this.cameras.main;
+        const p = k.kepala();
+        return { nama: k.nama, x: (p.x - cam.worldView.x) * cam.zoom + cam.x, y: (p.y + 14 - cam.worldView.y) * cam.zoom + cam.y };
+      },
+      gelembung: () => (this.bicara.wadah.visible ? this.bicara.t.text : null),
+      // untuk tes otomatis: sapa orang pertama di sebuah ruangan, kembalikan kalimatnya
+      sapa: (ruang, peran) => {
+        const k = this.semuaKarakter().find((x) => (ruang === 'asisten' ? x === this.asisten : x.ruang === ruang) && (!peran || x.peran === peran) && x.sprite.visible);
+        if (!k) return null;
+        this.sapa(k);
+        return k.nama;
+      },
     };
   }
 
@@ -107,6 +141,47 @@ export class KantorScene extends Phaser.Scene {
       if (propti(o, 'balik', false)) img.setFlipX(true);
       const dasar = o.y + o.height;
       img.setDepth(propti(o, 'atas', false) ? dasar + 19 : dasar + propti(o, 'kedalaman', 0));
+      const kolam = BENDA_BICARA[o.name];
+      if (kolam) {
+        img.setInteractive({ useHandCursor: true });
+        img.on('pointerup', () => {
+          if (this.kamera.sedangSeret()) return;
+          const ruang = [...this.daerah.values()].find((d) => d.jenis === 'proyek' && o.x >= d.x && o.x < d.x + d.width && o.y >= d.y && o.y < d.y + d.height);
+          this.bicara.tampil(pilih(kolam, { ruang: ruang ? ruang.nama : 'kantor' }), () => ({ x: o.x + o.width / 2, y: o.y + 2 }), null, 4200);
+        });
+      }
+    }
+  }
+
+  // ---------- sapaan saat orang diklik ----------
+  pasangKlik(k) {
+    k.sprite.on('pointerup', () => {
+      if (!this.kamera.sedangSeret()) this.sapa(k);
+    });
+  }
+
+  async sapa(k) {
+    const namaRuang = k.ruang && this.daerah.get(k.ruang) ? this.daerah.get(k.ruang).nama : 'Lantai Atas';
+    const antrean = k === this.asisten ? await this.ambilAntrean() : null;
+    const judul = k === this.asisten ? 'Asisten Pribadi' : `${k.nama} · ${namaRuang}`;
+    const kabar = k === this.asisten ? toko.kabarAsisten : null;
+    this.bicara.tampil(kalimatKarakter(k, namaRuang, antrean, kabar), () => (k.sprite.active && k.sprite.visible ? k.kepala() : null), judul);
+  }
+
+  // Ringkasan antrean Asisten (hanya angka) dari server kantor; diam-diam null kalau tidak ada.
+  async ambilAntrean() {
+    if (this.cacheAntrean && Date.now() - this.cacheAntrean.waktu < 10000) return this.cacheAntrean.data;
+    try {
+      const henti = new AbortController();
+      const jeda = setTimeout(() => henti.abort(), 1500);
+      const r = await fetch(`http://${location.hostname || 'localhost'}:4195/asisten`, { signal: henti.signal });
+      clearTimeout(jeda);
+      if (!r.ok) return null;
+      const data = await r.json();
+      this.cacheAntrean = { waktu: Date.now(), data };
+      return data;
+    } catch {
+      return null;
     }
   }
 
@@ -140,6 +215,7 @@ export class KantorScene extends Phaser.Scene {
     this.ruangTitik = new Map(); // id -> { kursi: {kunci: titik}, papan, pintu }
     this.tempatRehat = [];
     this.titikAsisten = { kursi: null, santai: [] };
+    this.titikLift = { atas: null, lobi: null };
     const keTitik = (o) => ({ nama: o.name, tx: Math.floor(o.x / TILE), ty: Math.floor(o.y / TILE), hadap: propti(o, 'hadap', 'bawah') });
     const ambil = (id) => {
       if (!this.ruangTitik.has(id)) this.ruangTitik.set(id, { kursi: {}, papan: null, pintu: null });
@@ -152,6 +228,8 @@ export class KantorScene extends Phaser.Scene {
       if (jenis === 'kursi') ambil(ruang).kursi[`${propti(o, 'peran')}-${propti(o, 'urut')}`] = t;
       else if (jenis === 'papan') ambil(ruang).papan = t;
       else if (jenis === 'pintu') ambil(ruang).pintu = t;
+      else if (jenis === 'pintu-dalam') ambil(ruang).pintuDalam = t;
+      else if (jenis === 'lift') this.titikLift[o.name === 'lift-atas' ? 'atas' : 'lobi'] = t;
       else if (jenis === 'bar' || jenis === 'santai') this.tempatRehat.push({ ...t, jenis, posisi: jenis === 'bar' || t.hadap === 'atas' ? 'belakang' : 'sofa' });
       else if (jenis === 'asisten') this.titikAsisten.kursi = t;
       else if (jenis === 'asisten-santai') this.titikAsisten.santai.push({ ...t, posisi: o.name === 'asisten-sofa' ? 'sofa' : 'berdiri' });
@@ -287,6 +365,7 @@ export class KantorScene extends Phaser.Scene {
         k.sprite.setVisible(true);
         this.samakan();
       });
+      this.pasangKlik(k);
       t.anggota.set(a.kunci, k);
     });
     this.tim.set(id, t);
@@ -354,7 +433,7 @@ export class KantorScene extends Phaser.Scene {
   aturStatus(k, status, tempatFn, jenis) {
     if (!k || k.pergi) return;
     k.setStatus(status);
-    if (k.siap === false) return;
+    if (k.siap === false || k.misi) return; // sedang mengantar / menerima tugas: jangan diganggu
     if (status !== 'idle' && k.istirahat) { k.istirahat = null; k.ikonTambahan = null; }
     if (k.istirahat) return; // sedang rehat kopi, kembali nanti
     const tempat = tempatFn();
@@ -379,7 +458,7 @@ export class KantorScene extends Phaser.Scene {
     }
     const sedang = semua.filter((k) => k.istirahat).length;
     if (sedang >= PENGEMBARA_MAKS || Math.random() > 0.25) return;
-    const calon = semua.filter((k) => !k.pergi && !k.istirahat && k.status === 'idle' && !k.berjalan() && k.tujuan && k.tujuan.jenis === 'kursi');
+    const calon = semua.filter((k) => !k.pergi && !k.misi && !this.tamu.has(k) && !k.istirahat && k.status === 'idle' && !k.berjalan() && k.tujuan && k.tujuan.jenis === 'kursi');
     if (!calon.length) return;
     const k = calon[Math.floor(Math.random() * calon.length)];
     const dipakai = new Set(semua.filter((x) => x.istirahat).map((x) => `${x.istirahat.tempat.tx},${x.istirahat.tempat.ty}`));
@@ -402,11 +481,154 @@ export class KantorScene extends Phaser.Scene {
   semuaKarakter() {
     const daftar = [this.asisten];
     for (const t of this.tim.values()) daftar.push(...t.anggota.values());
+    if (this.tamu) daftar.push(...this.tamu);
     return daftar.filter(Boolean);
+  }
+
+  // ---------- kabar dari program asisten ----------
+  terimaKabar(kabar) {
+    if (!kabar || typeof kabar !== 'object') return;
+    if (kabar.aksi === 'kirim_tugas') {
+      this.misiAntre.push(kabar);
+      if (!this.misiJalan) this.jalankanMisi();
+    } else if (kabar.aksi === 'tugas_selesai') {
+      this.tugasSelesai(kabar);
+    } else if (kabar.aksi === 'tanya_lutfi') {
+      this.asisten.tanyaSampai = Date.now() + 60000; // ikon telepon "?" selama 1 menit
+    }
+  }
+
+  tunggu(ms) {
+    return new Promise((r) => this.time.delayedCall(ms, r));
+  }
+
+  // jalan ke tujuan, selesai saat sampai (paling lama 45 detik, supaya tidak pernah macet)
+  jalanSampai(k, tujuan) {
+    this.berjalanKe(k, tujuan);
+    return new Promise((r) => {
+      const mulai = this.time.now;
+      const cek = this.time.addEvent({
+        delay: 120,
+        loop: true,
+        callback: () => {
+          if (!k.sprite.active || k.pergi || (!k.berjalan() && k.tujuan === tujuan) || this.time.now - mulai > 45000) {
+            cek.remove();
+            r();
+          }
+        },
+      });
+    });
+  }
+
+  // naik lift: menghilang pelan, pindah lantai, muncul lagi
+  async naikLift(k, dari, ke) {
+    await this.jalanSampai(k, { jenis: 'misi', ...dari, posisi: 'berdiri' });
+    await new Promise((r) => this.tweens.add({ targets: k.sprite, alpha: 0, duration: 300, onComplete: r }));
+    k.tx = ke.tx;
+    k.ty = ke.ty;
+    k.x = ke.tx * TILE + TILE / 2;
+    k.y = ke.ty * TILE + TILE - 1;
+    k.jalanKe([], { jenis: 'misi', ...ke, posisi: 'berdiri' });
+    await this.tunggu(500);
+    await new Promise((r) => this.tweens.add({ targets: k.sprite, alpha: 1, duration: 300, onComplete: r }));
+  }
+
+  async jalankanMisi() {
+    this.misiJalan = true;
+    while (this.misiAntre.length) {
+      const kabar = this.misiAntre.shift();
+      try { await this.antarTugas(kabar); } catch (err) { console.warn('Animasi antar tugas gagal:', err); }
+    }
+    this.misiJalan = false;
+  }
+
+  // Asisten turun lewat lift, jalan ke pintu ruangan project, menyerahkan kertas tugas ke Manajer Proyek, lalu kembali.
+  async antarTugas(kabar) {
+    const a = this.asisten;
+    const titik = this.ruangTitik.get(kabar.ruangan);
+    const nama = kabar.namaRuangan || 'project';
+    if (!titik || !titik.pintu || !this.titikLift.atas || !this.titikLift.lobi) {
+      this.bicara.tampil(`Tugas baru untuk ${nama}: ${kabar.ringkas || '-'}`, () => a.kepala(), 'Asisten Pribadi');
+      return;
+    }
+    a.misi = true;
+    a.istirahat = null;
+    a.ikonTambahan = null;
+    a.membawa = true;
+    await this.naikLift(a, this.titikLift.atas, this.titikLift.lobi);
+    await this.jalanSampai(a, { jenis: 'misi', ...titik.pintu, hadap: 'atas', posisi: 'berdiri' });
+
+    // Manajer Proyek keluar ke pintu (kalau timnya belum ada, ia muncul sebentar dari dalam)
+    const t = this.tim.get(kabar.ruangan);
+    let pm = t && t.aktif ? t.anggota.get('pm-1') : null;
+    let sementara = false;
+    const dalam = titik.pintuDalam || titik.pintu;
+    if (pm && pm.siap !== false && !pm.pergi) {
+      pm.misi = true;
+      pm.istirahat = null;
+      pm.ikonTambahan = null;
+      await this.jalanSampai(pm, { jenis: 'misi', ...dalam, hadap: 'bawah', posisi: 'berdiri' });
+    } else {
+      const urut = [...this.daerah.values()].filter((d) => d.jenis === 'proyek').findIndex((d) => d.id === kabar.ruangan);
+      pm = new Karakter(this, { lembar: this.lembarUntuk(Math.max(0, urut), 'pm', 1), nama: 'Manajer Proyek', peran: 'pm', tx: dalam.tx, ty: dalam.ty });
+      pm.ruang = kabar.ruangan;
+      pm.misi = true;
+      pm.jalanKe([], { jenis: 'misi', ...dalam, hadap: 'bawah', posisi: 'berdiri' });
+      pm.sprite.setAlpha(0);
+      this.pasangKlik(pm);
+      this.tamu.add(pm);
+      sementara = true;
+      await new Promise((r) => this.tweens.add({ targets: pm.sprite, alpha: 1, duration: 300, onComplete: r }));
+    }
+
+    this.bicara.tampil(`Tugas baru: ${kabar.ringkas || 'ada tugas untuk tim ini'}`, () => a.kepala(), 'Asisten Pribadi', 3400);
+    await this.tunggu(3400);
+    a.membawa = false;
+    pm.ikonTambahan = IKON.kertas;
+    this.bicara.tampil(pilih('pm-terima'), () => (pm.sprite.active ? pm.kepala() : null), `Manajer Proyek · ${nama}`, 2800);
+    await this.tunggu(2800);
+    pm.ikonTambahan = null;
+    if (sementara) {
+      await new Promise((r) => this.tweens.add({ targets: pm.sprite, alpha: 0, duration: 300, onComplete: r }));
+      this.tamu.delete(pm);
+      pm.hancurkan();
+    } else {
+      pm.misi = false;
+      pm.tujuan = null;
+      this.samakan(); // kembali ke meja / papan tulis sesuai statusnya
+    }
+
+    // Asisten kembali ke Lantai Atas
+    await this.naikLift(a, this.titikLift.lobi, this.titikLift.atas);
+    await this.jalanSampai(a, { jenis: 'kursi', ...this.titikAsisten.kursi, posisi: 'kursi' });
+    a.misi = false;
+    this.samakan();
+  }
+
+  tugasSelesai(kabar) {
+    const t = this.tim.get(kabar.ruangan);
+    const pm = t && t.aktif ? t.anggota.get('pm-1') : null;
+    const teks = `Tugas selesai${kabar.ringkas ? `: ${kabar.ringkas}` : ''}`;
+    const nama = kabar.namaRuangan || 'project';
+    if (pm && pm.sprite.visible) {
+      pm.ikonTambahan = IKON.selesai;
+      this.bicara.tampil(teks, () => (pm.sprite.active ? pm.kepala() : null), `Manajer Proyek · ${nama}`, 4500);
+      this.time.delayedCall(7000, () => { if (pm.ikonTambahan === IKON.selesai) pm.ikonTambahan = null; });
+      return;
+    }
+    // tim belum ada di ruangan: gelembung muncul di pintu ruangan
+    const titik = this.ruangTitik.get(kabar.ruangan);
+    const d = this.daerah.get(kabar.ruangan);
+    if (titik && titik.pintu) {
+      this.bicara.tampil(teks, () => ({ x: titik.pintu.tx * TILE + TILE, y: titik.pintu.ty * TILE - 10 }), nama, 4500);
+    } else if (d) {
+      this.bicara.tampil(teks, () => ({ x: d.x + d.width / 2, y: d.y }), nama, 4500);
+    }
   }
 
   // ---------- kamera ----------
   ketuk(x, y) {
+    this.bicara.sembunyi();
     for (const d of this.daerah.values()) {
       if (d.jenis === 'lobi') continue;
       if (x >= d.x && x <= d.x + d.width && y >= d.y && y <= d.y + d.height) {
@@ -427,6 +649,7 @@ export class KantorScene extends Phaser.Scene {
   update(_waktu, dt) {
     const zoom = this.cameras.main.zoom;
     for (const k of this.semuaKarakter()) k.update(Math.min(dt, 100), zoom);
+    this.bicara.update(zoom);
     for (const t of this.tim.values()) {
       for (const [kunci, k] of t.anggota) {
         if (k.selesai) { k.hancurkan(); t.anggota.delete(kunci); }

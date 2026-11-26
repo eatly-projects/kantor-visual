@@ -1,7 +1,7 @@
 // Daftar sesi Claude Code yang sedang terlihat di kantor: status, peran yang sedang bekerja,
 // subagent yang aktif, plus aturan menganggur dan hapus otomatis.
 
-import { cariRuangan } from './ruangan.js';
+import { cariRuangan, cariRuanganKlaude } from './ruangan.js';
 import { mengandungTerlarang } from './saringan.js';
 import { peranSubagent } from './kejadian.js';
 
@@ -25,7 +25,7 @@ export class DaftarSesi {
     const waktu = Number.isFinite(data.waktu) ? data.waktu : Date.now();
     if (!sessionId) return 'abaikan';
     if (this.diblokir.has(sessionId)) return 'dibuang';
-    if (mengandungTerlarang(cwd, sessionId)) {
+    if (mengandungTerlarang(cwd, sessionId, data.folderKlaude)) {
       this.diblokir.add(sessionId);
       if (this.sesi.has(sessionId)) this.hapus(sessionId);
       return 'dibuang';
@@ -35,9 +35,10 @@ export class DaftarSesi {
     let hasil = 'ubah';
     if (!s) {
       if (data.pergi) return 'abaikan';
-      if (!cwd) return 'abaikan'; // tanpa folder kerja, ruangannya tidak diketahui
+      // ruangan dari folder kerja; cadangan: dari nama folder transkrip Claude (C--projects-...)
+      const ruang = cwd ? cariRuangan(this.config, cwd) : cariRuanganKlaude(this.config, data.folderKlaude);
+      if (!ruang) return 'abaikan'; // ruangannya tidak diketahui
       if (Date.now() - waktu > this.config.hapusSetelahMenit * 60_000) return 'abaikan';
-      const ruang = cariRuangan(this.config, cwd);
       s = {
         id: sessionId, ruangan: ruang.id, namaRuangan: ruang.nama,
         status: 'idle', peran: 'pm', alat: null, subagen: new Map(),

@@ -90,6 +90,21 @@ async function jalankanAlur(sesi) {
   }
 }
 
+// Kabar dari program asisten (format yang nanti dikirim program asisten sungguhan).
+const kabar = (jenis, proyekFolder, ringkas) => ({ sumber: 'asisten', jenis, proyek_folder: proyekFolder, ringkas });
+const CABIN = 'C:\\projects\\1O1 Cabin Sales Pickup';
+
+async function alurAsisten() {
+  await tunggu(4000);
+  await kirim(kabar('kirim_tugas', EATS, 'Tambah laporan jurnal harian'), 'Asisten: antar tugas ke Eaats Dashboard (turun lift, jalan ke pintu)');
+  await tunggu(30000);
+  await kirim(kabar('tugas_selesai', OPS, 'Laporan stok sudah bisa diunduh'), 'Asisten: tugas di Operasional selesai (Manajer Proyek memberi centang)');
+  await tunggu(2000);
+  await kirim(kabar('tanya_lutfi', '', 'Boleh saya kirim balasan ke grup sekarang?'), 'Asisten: ada pertanyaan untuk Lutfi (ikon telepon "?")');
+  await tunggu(2000);
+  await kirim(kabar('kirim_tugas', CABIN, 'Cek data booking minggu ini'), 'Asisten: antar tugas ke 1O1 Cabin Sales Pickup (ruangan kosong)');
+}
+
 async function ujiKetahanan() {
   console.log('Uji ketahanan (server tidak boleh mati):');
   await kirim('{ini bukan json', 'data rusak dikirim');
@@ -100,10 +115,14 @@ async function ujiKetahanan() {
   const terlarang = { id: 'simulasi-folder-terlarang', cwd: 'C:\\projects\\bekal-dulu', nama: '-' };
   await kirim(hook(terlarang, 'SessionStart', { source: 'startup' }), 'sesi dari folder yang dilarang dikirim (harus dibuang)');
   await kirim(hook(terlarang, 'PreToolUse', alat('Edit')), null);
+  // kabar asisten yang salah atau terlarang: harus dilewati tanpa membuat server mati
+  await kirim({ sumber: 'asisten', jenis: 'hapus_semua', proyek_folder: OPS }, 'kabar asisten dengan jenis tak dikenal dikirim');
+  await kirim({ sumber: 'asisten', jenis: 'kirim_tugas', proyek_folder: 42, ringkas: {} }, 'kabar asisten dengan tipe salah dikirim');
+  await kirim(kabar('kirim_tugas', 'C:\\projects\\bekal-dulu', 'menu besok'), 'kabar asisten untuk folder yang dilarang dikirim (harus dibuang)');
   await tunggu(300);
   const status = await (await fetch(`${ALAMAT}/status`)).json();
-  const bocor = status.sesi.some((s) => s.id === terlarang.id);
-  console.log(bocor ? '  GAGAL: sesi terlarang muncul di kantor!' : '  Berhasil: sesi terlarang dibuang, tidak muncul.');
+  const bocor = status.sesi.some((s) => s.id === terlarang.id) || JSON.stringify(status.asisten || {}).toLowerCase().includes('bekal');
+  console.log(bocor ? '  GAGAL: sesi/kabar terlarang muncul di kantor!' : '  Berhasil: sesi dan kabar terlarang dibuang, tidak muncul.');
   console.log('');
 }
 
@@ -124,7 +143,7 @@ async function main() {
   let putaran = 1;
   for (;;) {
     console.log(`\nPutaran ${putaran}:`);
-    await Promise.all(SESI.map(jalankanAlur));
+    await Promise.all([...SESI.map(jalankanAlur), alurAsisten()]);
     if (sekali) break;
     await tunggu(8000);
     putaran++;

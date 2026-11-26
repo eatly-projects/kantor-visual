@@ -1,4 +1,4 @@
-# Kantor Visual (Kantor Digital, tahap 2)
+# Kantor Visual (Kantor Digital, tahap 3)
 
 Kantor pixel art 2D yang mewah. Setiap sesi Claude Code tampil sebagai **tim di ruangan project-nya**: Manajer Proyek, 3 Engineer, Tester, dan 2 Desainer. Mereka berjalan, duduk, mengetik, membaca, menyusun rencana di papan tulis, dan rehat kopi sesuai pekerjaan Claude yang sungguhan. Asisten Pribadi punya ruangan sendiri di Lantai Atas.
 
@@ -14,19 +14,26 @@ Butuh 3 jendela terminal (PowerShell). Semua dijalankan di folder `C:\projects\k
 2. **Terminal 1, server kantor:** ketik `npm run server` lalu Enter.
    - Tanda berhasil: muncul tulisan `Server kantor jalan di http://localhost:4195`.
 3. **Terminal 2, tampilan:** ketik `npm run dev` lalu Enter.
-   - Tanda berhasil: muncul tulisan `Aset kantor dibuat: 12 ruangan project`, lalu alamat `http://localhost:5195/`.
+   - Tanda berhasil: muncul tulisan `Aset kantor dibuat: 13 ruangan project`, lalu alamat `http://localhost:5195/`.
 4. Buka **http://localhost:5195** di browser.
    - Tanda berhasil: lantai kantor tampil, dan di kanan atas tertulis "Tersambung ke server kantor".
 5. **Terminal 3, simulasi (untuk mencoba):** ketik `npm run simulasi` lalu Enter.
    - Tanda berhasil: tim masuk ke ruangan Operasional Boomboo dan Eaats Dashboard, lalu Asisten Pribadi mulai bekerja.
    - Manajer Proyek ke papan tulis, Engineer mengetik, Desainer mengubah tampilan, dan Tester minta izin (gelembung "!" kuning) lalu menguji.
+   - Asisten turun lewat lift membawa kertas tugas ke pintu ruangan Eaats Dashboard, lalu ke 1O1 Cabin Sales Pickup. Manajer Proyek keluar menerimanya, lalu Asisten kembali ke Lantai Atas.
    - Simulasi ini berulang terus.
 6. Untuk berhenti: tekan `Ctrl + C` di tiap terminal. Saat simulasi dihentikan, tim pulang lewat pintu.
 
 Cara memakai tampilan:
 - **Seret** untuk menggeser lantai.
-- **Roda mouse** atau **cubit dua jari** untuk memperbesar. Bisa juga dengan tombol "+ Perbesar" dan "− Perkecil".
-- **Klik sebuah ruangan**, atau klik namanya di panel "Siapa sedang apa", untuk melihatnya dari dekat.
+- **Roda mouse** atau **cubit dua jari** untuk memperbesar. Bisa juga dengan tombol "+ Perbesar" dan "− Perkecil" di pojok kiri atas kantor.
+- **Layar penuh:** klik tombol emas "Layar penuh" di pojok kiri atas kantor. Untuk keluar, tekan **Esc** atau klik "Keluar layar penuh".
+- **Klik sebuah ruangan**, atau klik namanya di papan "Siapa sedang apa", untuk melihatnya dari dekat.
+- **Klik seseorang** untuk menyapanya. Ia menjawab sesuai kegiatannya saat itu dan sudah berapa lama, misalnya "Lagi jalanin tes, bentar ya".
+  - Mouse yang menyentuh orang membuatnya bersinar, dengan cincin emas di kakinya.
+  - Bar kopi, papan tulis, akuarium, dan air mancur juga bisa diklik.
+- Papan **"Siapa sedang apa"** ada di dalam kantor: di kanan atas pada layar lebar, atau di bawah pada HP dan tablet berdiri.
+  - Klik judulnya untuk melipat atau membuka papan.
 - Tombol "Lihat seluruh lantai" mengembalikan tampilan, dan tombol "Ruang Asisten" langsung ke Lantai Atas.
 
 > Sesi Claude Code yang sungguhan juga ikut muncul, karena server membaca catatan sesi (lihat "Dari mana server tahu").
@@ -60,8 +67,9 @@ Pendar cahaya (efek bloom Phaser 4) hanya dipakai sore dan malam.
 **Untuk mencoba suasana lain:** buka `http://localhost:5195/?jam=20` untuk malam, atau `?jam=16` untuk sore. Kalau laptop terasa berat, tambahkan `?efek=0` untuk mematikan efek pendar.
 
 **Tampilan di berbagai layar:**
-- Di desktop, panel ada di kanan.
-- Di tablet dan HP, panel pindah ke bawah, dan tidak ada gulir ke samping.
+- Semua tombol dan papan "Siapa sedang apa" ada **di dalam kantor** (kanvas), jadi tetap terlihat saat layar penuh.
+- Di layar lebar, papan ada di kanan atas. Di HP dan tablet berdiri, papan pindah ke bawah dan bisa dilipat.
+- Lantai otomatis digeser supaya tidak tertutup papan, dan tidak ada gulir ke samping.
 
 ---
 
@@ -85,7 +93,39 @@ Aturan ini sederhana dan ada di satu tempat, `server/kejadian.js` (bagian paling
 
 **Rehat kopi:** anggota yang sedang santai sesekali berjalan ke bar kopi atau lounge (gelembung cangkir), lalu kembali ke mejanya. Paling banyak 3 orang sekaligus, supaya tidak ramai. Kalau ada tugas, ia langsung kembali.
 
-Panel **"Siapa sedang apa"** menulis hal yang sama dengan kata-kata, dikelompokkan per ruangan.
+Papan **"Siapa sedang apa"** di dalam kantor menulis hal yang sama dengan kata-kata, dikelompokkan per ruangan.
+
+**Sapaan saat orang diklik:**
+- Kalimatnya santai dan berganti-ganti, tidak mengulang kalimat yang baru dipakai.
+- Isinya berdasarkan keadaan nyata saat itu: peran, jenis kegiatan, nama project, dan sudah berapa lama ("udah 5 menit"). Isi pesan Claude tidak pernah dipakai.
+- Kalimatnya bisa diubah di `src/lib/obrolan.js`.
+- Asisten Pribadi punya sapaan sendiri dan menyebut kabar terakhirnya.
+- Kalau berkas antrean program asisten ada (`C:\projects\kantor-digital\asisten\data\antrian.json`), Asisten juga menyebut jumlahnya, misalnya "1 tugas berjalan, 2 antri".
+  - Hanya angka yang dibaca, tidak pernah isinya, dan berkasnya tidak pernah diubah.
+
+---
+
+## Kabar dari program asisten (Asisten mengantar tugas)
+
+Program asisten (`C:\projects\kantor-digital\asisten`) bisa mengirim kabar ke `POST http://localhost:4195/kejadian`:
+
+```json
+{ "sumber": "asisten", "jenis": "kirim_tugas", "proyek_folder": "C:\\projects\\EATS-DASHBOARD", "ringkas": "Tambah laporan jurnal harian" }
+```
+
+| `jenis` | Yang terlihat di kantor |
+|---|---|
+| `kirim_tugas` | Asisten membawa kertas tugas, naik lift turun dari Lantai Atas, lalu berjalan ke pintu ruangan project. Ia menyampaikan ringkasannya, Manajer Proyek keluar menerima kertasnya ("Siap, tugasnya saya terima!"), lalu Asisten kembali ke Lantai Atas. Kalau ruangannya sedang kosong, Manajer Proyek muncul sebentar dari dalam pintu. Beberapa tugas sekaligus diantar bergiliran. |
+| `tugas_selesai` | Manajer Proyek ruangan itu memberi centang dan gelembung "Tugas selesai: …". Kalau ruangannya kosong, gelembung muncul di pintunya. |
+| `tanya_lutfi` | Asisten memakai ikon telepon dengan tanda tanya selama 1 menit. `proyek_folder` boleh kosong. |
+
+Aturan server:
+- Kabar diperiksa dulu. Jenis yang tidak dikenal, atau `proyek_folder` yang kosong untuk `kirim_tugas`/`tugas_selesai`, dilewati.
+- Field lain diabaikan.
+- `ringkas` dipotong paling banyak 140 huruf.
+- Saringan bekal dulu juga berlaku untuk `proyek_folder` dan `ringkas`.
+- Server tidak pernah mati karena kabar yang rusak.
+- Klik Asisten untuk melihat kabar terakhirnya. Kabar itu juga tampil di papan "Siapa sedang apa" selama 30 menit.
 
 ---
 
@@ -109,6 +149,8 @@ Kalau server kantor mati, Claude Code tetap jalan normal, karena kiriman yang ga
 
 Daftarnya ada di `config/ruangan.json`. Setiap ruangan punya nama dan folder project-nya.
 - Folder yang tidak terdaftar masuk ruangan **"Project lain"**.
+- Folder bernama dengan spasi boleh, misalnya `C:\projects\1O1 Cabin Sales Pickup` (dashboard booking 1O1 Cabin Cikole milik Pak Martin).
+  - Nama folder catatan Claude seperti `C--projects-1O1-Cabin-Sales-Pickup` juga dikenali sebagai ruangan yang sama.
 - Ruangan dengan `"jenis": "eksekutif"` (Asisten Pribadi) tidak dibuat sebagai ruangan biasa, karena tempatnya di Lantai Atas.
 - Untuk menyembunyikan sebuah ruangan dari lantai, tambahkan `"tampil": false`.
 
@@ -182,7 +224,7 @@ Server juga punya halaman `http://localhost:4195/status` yang menampilkan daftar
 | Folder / berkas | Isi |
 |---|---|
 | `server/` | Server kantor (port 4195): menerima hook, membaca catatan sesi, menyaring bekal dulu, menentukan peran, dan mengirim status ke browser |
-| `src/` | Tampilan kantor (Phaser 4): lantai, tim per ruangan, kamera, suasana, dan panel "Siapa sedang apa" |
+| `src/` | Tampilan kantor (Phaser 4): `scenes/KantorScene.js` (lantai, tim, kamera, suasana, Asisten mengantar tugas), `scenes/HudScene.js` (tombol, layar penuh, papan "Siapa sedang apa"), `lib/obrolan.js` (kalimat sapaan) |
 | `skrip/aset/` | Pembuat aset: `tileset.js` (lantai dan dinding mewah), `karakter.js` (merakit karakter dari lemari baju), `perabot.js` (atlas perabot), `peta.js` (denah lantai Tiled JSON) |
 | `skrip/simulasi.js`, `skrip/cek-layar.js` | Kejadian palsu dan cek otomatis |
 | `config/ruangan.json` | Daftar ruangan dan folder project |
@@ -197,7 +239,9 @@ Port yang dipakai: **5195** (tampilan) dan **4195** (server kantor). Bukan 4000,
 
 ## Catatan dan yang belum
 
-- **Bukti yang sudah ada:** dicek dengan Playwright (Chromium tanpa layar) di desktop, tablet, dan HP, termasuk suasana malam. **Belum dicek di Edge Lutfi.**
+- **Bukti yang sudah ada:** dicek dengan Playwright (Chromium tanpa layar) di desktop, tablet, dan HP, termasuk suasana malam, sorot dan klik orang, layar penuh, dan Asisten mengantar tugas.
+- Tombol Esc tidak bisa dicoba di browser tanpa layar. Di sana keluar layar penuh dicoba lewat perintah browser. Di Edge, Esc adalah cara bawaan browser untuk keluar layar penuh.
+- Layar penuh tidak tersedia di iPhone (Safari), jadi tombolnya disembunyikan di sana.
 - Di Chromium tanpa layar (tanpa kartu grafis), tampilan hanya berjalan sekitar 8 gambar per detik. Di Edge biasa dengan kartu grafis seharusnya jauh lebih mulus. Kalau terasa berat, pakai `?efek=0`.
 - Beberapa aset di `ASET-USULAN.md` belum diunduh karena situsnya menolak unduhan otomatis. Aset itu **tidak dibutuhkan** untuk tampilan sekarang.
 - Paket `phaser4-rex-plugins` dan `sharp` sudah terpasang, tetapi belum dipakai.

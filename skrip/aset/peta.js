@@ -71,10 +71,15 @@ export function buatPeta({ ruangan, tileset, ukuranPerabot }) {
         const v = Math.floor((x - PX) / 2) % 4;
         set(dinding, x, y, tiang ? (y === 1 ? T.tiangAtas : T.tiangBawah) : T[`jendela${y === 1 ? 'Atas' : 'Bawah'}Siang${v}`]);
       } else if (y === PH - 1) {
-        set(dinding, x, y, sisi ? T.tiangKacaEmas : T.kacaHEmas);
+        // pintu lift Lantai Atas di tengah dinding bawah
+        if (x === PX + 16) set(dinding, x, y, T.liftKiriBawah);
+        else if (x === PX + 17) set(dinding, x, y, T.liftKananBawah);
+        else set(dinding, x, y, sisi ? T.tiangKacaEmas : T.kacaHEmas);
       }
     }
   }
+  tandai('lift-atas', PX + 16, PH - 2, { jenis: 'lift', hadap: 'bawah', ruang: 'asisten' });
+  label.push({ teks: 'Lift', x: (PX + 17) * TILE, y: PH * TILE + 6, jenis: 'kecil' });
   // karpet merah-emas
   karpet9(lantai, set, PX + 11, 6, 12, 6, 'karpetMerah');
   taruh('meja-eksekutif', PX + 15, 6, { tapak: [PX + 15, 7, 3, 1] });
@@ -145,6 +150,7 @@ export function buatPeta({ ruangan, tileset, ukuranPerabot }) {
   taruh('tanaman-besar', 32, 17, { tapak: [32, 19, 2, 1] });
   taruh('tanaman-besar', 40, 17, { tapak: [40, 19, 2, 1] });
   label.push({ teks: 'Lift ke Lantai Atas', x: 37 * TILE, y: (Y_LANTAI + 1) * TILE - 4, jenis: 'kecil' });
+  tandai('lift-lobi', 36, LOBI_Y0, { jenis: 'lift', hadap: 'atas' });
   nyala(37, 21, { warna: '#ffe2a8', radius: 120, kuat: 0.6 });
 
   // bar kopi (kiri)
@@ -234,6 +240,7 @@ export function buatPeta({ ruangan, tileset, ukuranPerabot }) {
     taruh('tanaman-2', rx + 14, ry + 9, { geserY: -14, tapak: [rx + 14, ry + 9, 1, 1] });
     taruh('tempat-sampah', rx + 13, ry + 2, { halang: true, tapak: [rx + 13, ry + 2, 1, 1] });
     tandai(`${r.id}-pintu`, rx + 7, bawah + 1, { jenis: 'pintu', ruang: r.id, hadap: 'atas' });
+    tandai(`${r.id}-pintu-dalam`, rx + 7, bawah - 1, { jenis: 'pintu-dalam', ruang: r.id, hadap: 'bawah' });
     nyala(rx + 5, ry + 4.5, { warna: '#fff1d6', radius: 90, kuat: 0.55, ruang: r.id });
     nyala(rx + 11, ry + 4.5, { warna: '#fff1d6', radius: 90, kuat: 0.55, ruang: r.id });
     daerah.push(kotakDaerah(r.id, r.nama, 'proyek', rx, ry, RUANG_W, RUANG_H));

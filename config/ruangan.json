@@ -11,6 +11,7 @@
     {"id":"interaktif","nama":"BoomBoo Interaktif","folder":["C:\\projects\\boomboo-interaktif"]},
     {"id":"tanidata","nama":"Tanidata","folder":["C:\\projects\\tani-data"]},
     {"id":"kantor-digital","nama":"Kantor Digital","folder":["C:\\projects\\kantor-digital"]},
+    {"id":"cabin-101","nama":"1O1 Cabin Sales Pickup","folder":["C:\\projects\\1O1 Cabin Sales Pickup"]},
     {"id":"asisten","nama":"Asisten Pribadi","jenis":"eksekutif","folder":["C:\\projects\\kantor-digital\\asisten"]}
   ],
   "ruanganLain": {"id":"lain","nama":"Project lain"},

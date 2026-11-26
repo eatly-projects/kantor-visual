@@ -1,9 +1,9 @@
-// Cek otomatis dengan Playwright: buka kantor, rekam gerakan + peran yang bekerja, ambil screenshot
-// di desktop (1440), tablet (820), dan HP (390). Satu browser saja, ditutup di akhir.
-// Syarat: npm run server, npm run dev, dan npm run simulasi sedang jalan.
-// Jalankan: npm run cek            (merekam 50 detik di desktop)
-//           npm run cek -- 40      (merekam 40 detik)
-// Hasil gambar masuk folder bukti/ (tidak ikut di-commit).
+// Cek otomatis dengan Playwright (satu browser, ditutup di akhir):
+// - desktop 1440, tablet 820, HP 390: lantai, papan "Siapa sedang apa" di dalam kanvas, gulir samping
+// - gerakan mouse sungguhan: sorot orang (kursor tangan), klik -> gelembung sapaan, klik lagi -> kalimat lain
+// - sapaan Asisten, layar penuh lalu Esc (desktop)
+// Syarat: npm run server dan npm run dev sedang jalan (lebih seru kalau npm run simulasi juga jalan).
+// Jalankan: npm run cek      Hasil gambar masuk folder bukti/ (tidak ikut di-commit).
 
 import { chromium } from 'playwright';
 import fs from 'node:fs';
@@ -11,95 +11,130 @@ import path from 'node:path';
 
 const ALAMAT = 'http://localhost:5195';
 const FOLDER = path.resolve('bukti');
-const durasi = (Number(process.argv[2]) || 50) * 1000;
 fs.mkdirSync(FOLDER, { recursive: true });
 
 const browser = await chromium.launch({ args: ['--use-angle=swiftshader', '--enable-unsafe-swiftshader'] });
 const galat = [];
+const hasil = [];
+const catat = (ok, teks) => { hasil.push(ok); console.log(`${ok ? 'OK   ' : 'GAGAL'} ${teks}`); };
 
-async function buka(viewport, query = '') {
+async function buka(viewport) {
   const page = await browser.newPage({ viewport });
   page.on('pageerror', (e) => galat.push(`halaman: ${e.message}`));
   page.on('console', (m) => { if (m.type() === 'error') galat.push(`console: ${m.text()}`); });
-  await page.goto(ALAMAT + query);
-  await page.waitForFunction(() => window.__kantor && window.__kantor.siap, null, { timeout: 30000 });
+  await page.goto(ALAMAT);
+  await page.waitForFunction(() => window.__kantor && window.__kantor.siap && window.__hud, null, { timeout: 30000 });
+  await page.waitForTimeout(2500);
   return page;
 }
-const foto = async (page, nama, ket = '') => {
-  await page.screenshot({ path: path.join(FOLDER, nama) });
-  console.log(`foto: bukti/${nama}${ket ? `  (${ket})` : ''}`);
-};
-const lebarHalaman = (page) => page.evaluate(() => document.documentElement.scrollWidth);
+const foto = async (page, nama) => { await page.screenshot({ path: path.join(FOLDER, nama) }); console.log(`      foto: bukti/${nama}`); };
+
+// koordinat di kanvas -> koordinat halaman (kanvas ada di bawah kepala halaman)
+async function keHalaman(page, p) {
+  if (!p) return null;
+  const r = await page.evaluate(() => { const b = document.querySelector('#kanvas canvas').getBoundingClientRect(); return { x: b.left, y: b.top }; });
+  return { ...p, x: p.x + r.x, y: p.y + r.y };
+}
+
+// tunggu sampai ada orang yang sedang diam (tidak berjalan) di ruangan itu
+async function cariOrang(page, ruang, peran) {
+  for (let i = 0; i < 16; i++) {
+    const p = await page.evaluate(([r, pr]) => window.__kantor.posisiLayar(r, pr) || window.__kantor.posisiLayar(r), [ruang, peran]);
+    if (p) return keHalaman(page, p);
+    await page.waitForTimeout(500);
+  }
+  return null;
+}
+
+// cari ruangan yang sedang ada timnya
+async function ruangAktif(page) {
+  return page.evaluate(() => {
+    const k = window.__kantor.karakter().find((x) => x.ruang !== 'asisten');
+    return k ? k.ruang : null;
+  });
+}
+
+async function cekSapa(page, nama, ruang) {
+  await page.evaluate((r) => window.__kantor.fokus(r), ruang);
+  await page.waitForTimeout(1800);
+  const pos = await cariOrang(page, ruang, 'engineer');
+  if (!pos) { catat(false, `${nama}: tidak ada orang yang diam untuk disapa`); return; }
+  await page.mouse.move(pos.x, pos.y);
+  await page.waitForTimeout(300);
+  const kursor = await page.evaluate(() => document.querySelector('#kanvas canvas').style.cursor);
+  catat(kursor === 'pointer', `${nama}: kursor berubah jadi tangan saat menyentuh ${pos.nama} (${kursor || 'biasa'})`);
+  await page.mouse.click(pos.x, pos.y);
+  await page.waitForTimeout(500);
+  const a = await page.evaluate(() => window.__kantor.gelembung());
+  catat(Boolean(a), `${nama}: klik ${pos.nama} -> "${(a || '').replace(/\n/g, ' | ')}"`);
+  await foto(page, `${nama}-sapa.png`);
+  await page.mouse.click(pos.x, pos.y);
+  await page.waitForTimeout(500);
+  const b = await page.evaluate(() => window.__kantor.gelembung());
+  catat(Boolean(b) && b !== a, `${nama}: klik lagi -> kalimat lain "${(b || '').replace(/\n/g, ' | ')}"`);
+}
 
 try {
-  // 1) Desktop 1440: rekam gerakan, foto seluruh lantai dan ruangan dari dekat
-  const page = await buka({ width: 1440, height: 900 });
-  const rekaman = new Map();
-  const jadwal = [
-    [4000, async () => foto(page, 'desktop-lantai.png', 'seluruh lantai')],
-    [6000, async () => page.evaluate(() => window.__kantor.fokus('operasional'))],
-    [14000, async () => foto(page, 'desktop-ruang-1.png', 'Operasional dari dekat')],
-    [24000, async () => foto(page, 'desktop-ruang-2.png', 'Operasional dari dekat')],
-    [34000, async () => foto(page, 'desktop-ruang-3.png', 'Operasional dari dekat')],
-    [38000, async () => page.evaluate(() => window.__kantor.fokus('asisten'))],
-    [41000, async () => foto(page, 'desktop-asisten.png', 'Ruang Asisten')],
-    [43000, async () => page.evaluate(() => window.__kantor.fokus('lobi'))],
-    [47000, async () => foto(page, 'desktop-lobi.png', 'lobi')],
-  ].filter(([t]) => t < durasi);
-  const mulai = Date.now();
-  while (Date.now() - mulai < durasi) {
-    const t = Date.now() - mulai;
-    for (const k of await page.evaluate(() => window.__kantor.karakter())) {
-      const id = `${k.ruang}/${k.nama}`;
-      if (!rekaman.has(id)) rekaman.set(id, { posisi: new Set(), anim: new Set(), status: new Set() });
-      const r = rekaman.get(id);
-      r.posisi.add(`${k.x},${k.y}`);
-      if (k.anim) r.anim.add(k.anim.replace(/-\d+$/, ''));
-      r.status.add(k.status);
+  for (const [nama, viewport] of [['desktop', { width: 1440, height: 900 }], ['tablet', { width: 820, height: 1180 }], ['hp', { width: 390, height: 844 }]]) {
+    console.log(`\n== ${nama} (${viewport.width} px) ==`);
+    const page = await buka(viewport);
+    await foto(page, `${nama}-lantai.png`);
+    const lebar = await page.evaluate(() => document.documentElement.scrollWidth);
+    catat(lebar <= viewport.width, `${nama}: tanpa gulir samping (lebar halaman ${lebar}px)`);
+
+    // papan "Siapa sedang apa" di dalam kanvas: dibuka
+    if (!(await page.evaluate(() => window.__hud.terbuka()))) {
+      await page.evaluate(() => window.__hud.buka(true));
+      await page.waitForTimeout(600);
+      await foto(page, `${nama}-papan-terbuka.png`);
     }
-    while (jadwal.length && t >= jadwal[0][0]) await jadwal.shift()[1]();
-    await page.waitForTimeout(250);
-  }
-  // jadwal yang tertinggal (komputer lambat) tetap dijalankan
-  while (jadwal.length) { await jadwal.shift()[1](); await page.waitForTimeout(2500); }
-  console.log(`desktop: lebar halaman ${await lebarHalaman(page)}px (layar 1440px)`);
-  await page.close();
+    catat(await page.evaluate(() => window.__hud.terbuka()), `${nama}: papan "Siapa sedang apa" bisa dibuka`);
 
-  // 2) Suasana malam (jam 20)
-  const malam = await buka({ width: 1440, height: 900 }, '?jam=20');
-  await malam.waitForTimeout(2500);
-  await foto(malam, 'desktop-malam.png', 'suasana malam, seluruh lantai');
-  await malam.evaluate(() => window.__kantor.fokus('operasional'));
-  await malam.waitForTimeout(1500);
-  await foto(malam, 'desktop-malam-ruang.png', 'suasana malam, ruangan');
-  await malam.close();
+    const ruang = await ruangAktif(page);
+    if (ruang) await cekSapa(page, nama, ruang);
+    else catat(false, `${nama}: tidak ada ruangan aktif untuk dicoba`);
 
-  // 3) Tablet dan HP
-  for (const [nama, viewport] of [['tablet', { width: 820, height: 1180 }], ['hp', { width: 390, height: 844 }]]) {
-    const p = await buka(viewport);
-    await p.waitForTimeout(2000);
-    await p.screenshot({ path: path.join(FOLDER, `${nama}.png`), fullPage: true });
-    const lebar = await lebarHalaman(p);
-    console.log(`foto: bukti/${nama}.png  (lebar halaman ${lebar}px, layar ${viewport.width}px${lebar > viewport.width ? ' -> ADA GULIR SAMPING!' : ''})`);
-    await p.evaluate(() => window.__kantor.fokus('operasional'));
-    await p.waitForTimeout(1500);
-    await foto(p, `${nama}-ruang.png`, 'ruangan dari dekat');
-    await p.close();
-  }
+    if (nama === 'desktop') {
+      // Asisten
+      await page.evaluate(() => window.__kantor.fokus('asisten'));
+      await page.waitForTimeout(1800);
+      const pa = await cariOrang(page, 'asisten');
+      if (pa) {
+        await page.mouse.click(pa.x, pa.y);
+        await page.waitForTimeout(1800);
+        const t = await page.evaluate(() => window.__kantor.gelembung());
+        catat(Boolean(t), `Asisten menyapa: "${(t || '').replace(/\n/g, ' | ')}"`);
+        await foto(page, 'desktop-asisten-sapa.png');
+      }
 
-  // 4) Ringkasan
-  console.log('\nRingkasan per orang (yang terekam di desktop):');
-  const animSemua = new Set();
-  let bergerak = 0;
-  for (const [id, r] of rekaman) {
-    r.anim.forEach((a) => animSemua.add(a));
-    if (r.posisi.size > 5) bergerak++;
-    if ([...r.status].some((s) => s !== 'idle')) console.log(`- ${id}: ${r.posisi.size} posisi, animasi [${[...r.anim].join(', ')}], status [${[...r.status].join(', ')}]`);
+      // layar penuh
+      const t = await keHalaman(page, await page.evaluate(() => window.__hud.tombol('Layar penuh')));
+      if (t) {
+        await page.mouse.click(t.x, t.y);
+        await page.waitForTimeout(1500);
+        const fs1 = await page.evaluate(() => ({ el: document.fullscreenElement && document.fullscreenElement.id, w: document.querySelector('#kanvas canvas').width, h: document.querySelector('#kanvas canvas').height, sw: innerWidth, sh: innerHeight }));
+        catat(fs1.el === 'kanvas', `layar penuh: elemen ${fs1.el || '-'}, kanvas ${fs1.w}x${fs1.h}, layar ${fs1.sw}x${fs1.sh}`);
+        await page.evaluate(() => window.__kantor.lihatSemua());
+        await page.waitForTimeout(800);
+        await foto(page, 'desktop-layar-penuh.png');
+        await page.keyboard.press('Escape');
+        await page.waitForTimeout(800);
+        let keluar = await page.evaluate(() => !document.fullscreenElement);
+        if (!keluar) {
+          await page.evaluate(() => document.exitFullscreen());
+          await page.waitForTimeout(500);
+          keluar = await page.evaluate(() => !document.fullscreenElement);
+          console.log('      (Esc di browser tanpa layar tidak diteruskan; keluar lewat exitFullscreen)');
+        }
+        catat(keluar, 'keluar dari layar penuh');
+      } else {
+        catat(false, 'tombol Layar penuh tidak ada (layar penuh tidak tersedia di browser ini)');
+      }
+    }
+    await page.close();
   }
-  console.log(`\nOrang yang berjalan: ${bergerak} dari ${rekaman.size}`);
-  console.log(`Animasi yang muncul: ${[...animSemua].join(', ')}`);
-  console.log(`Error di halaman: ${galat.length ? [...new Set(galat)].join(' | ') : 'tidak ada'}`);
-  process.exitCode = bergerak > 0 && animSemua.has('ketik') && !galat.length ? 0 : 1;
+  console.log(`\nError di halaman: ${galat.length ? [...new Set(galat)].join(' | ') : 'tidak ada'}`);
+  process.exitCode = hasil.every(Boolean) && !galat.length ? 0 : 1;
 } catch (err) {
   console.error('Cek gagal:', err.message);
   process.exitCode = 1;

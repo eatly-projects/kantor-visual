@@ -20,7 +20,7 @@ export class Kamera {
   }
 
   zoomMin() {
-    return Math.min(this.cam.width / (this.lebar + 32), this.cam.height / (this.tinggi + 48)) * 0.98;
+    return Math.min(this.cam.width / (this.lebar + 32), this.cam.height / (this.tinggi + 48)) * 0.5;
   }
 
   batasi(z) {
@@ -59,12 +59,14 @@ export class Kamera {
         this.jagaDiLantai();
       }
     });
-    input.on('pointerup', (p) => {
+    input.on('pointerup', (p, diAtas) => {
       if (this.cubit) {
         if (!input.pointer1.isDown && !input.pointer2.isDown) this.cubit = null;
         return;
       }
-      if (this.tekan && !this.tekan.seret && p.upTime - this.tekan.waktu < 500) {
+      // ketukan pada orang/benda yang bisa diklik tidak memfokuskan ruangan
+      const kenaObjek = Array.isArray(diAtas) && diAtas.length > 0;
+      if (this.tekan && !this.tekan.seret && !kenaObjek && p.upTime - this.tekan.waktu < 500) {
         const w = this.cam.getWorldPoint(p.x, p.y);
         this.saatKetuk(w.x, w.y);
       }
@@ -85,6 +87,11 @@ export class Kamera {
     this.cam.setScroll(this.cam.scrollX + (sebelum.x - sesudah.x), this.cam.scrollY + (sebelum.y - sesudah.y));
   }
 
+  // true kalau jari/mouse sedang menyeret (klik saat menyeret tidak dihitung)
+  sedangSeret() {
+    return Boolean(this.tekan && this.tekan.seret) || Boolean(this.cubit);
+  }
+
   // jangan sampai lantai hilang dari layar saat digeser
   jagaDiLantai() {
     const c = this.cam.midPoint;
@@ -98,10 +105,20 @@ export class Kamera {
     this.zoomDi(this.batasi(this.cam.zoom * faktor), this.cam.width / 2, this.cam.height / 2);
   }
 
+  // Ruang layar yang tertutup papan HUD (tombol di atas, papan "Siapa sedang apa" di kanan/bawah).
+  sisi() {
+    const s = window.__hudSisi || {};
+    return { kiri: s.kiri || 0, kanan: s.kanan || 0, atas: s.atas || 0, bawah: s.bawah || 0 };
+  }
+
   fokus(kotak, animasi = true) {
-    const z = this.batasi(Math.min(this.cam.width / (kotak.width + 48), this.cam.height / (kotak.height + 64)));
-    const cx = kotak.x + kotak.width / 2;
-    const cy = kotak.y + kotak.height / 2;
+    const s = this.sisi();
+    const lebarBebas = Math.max(120, this.cam.width - s.kiri - s.kanan);
+    const tinggiBebas = Math.max(120, this.cam.height - s.atas - s.bawah);
+    const z = Math.max(0.05, Math.min(5, Math.min(lebarBebas / (kotak.width + 32), tinggiBebas / (kotak.height + 40))));
+    // tengah kotak diletakkan di tengah ruang yang bebas dari papan HUD
+    const cx = kotak.x + kotak.width / 2 - (s.kiri - s.kanan) / 2 / z;
+    const cy = kotak.y + kotak.height / 2 - (s.atas - s.bawah) / 2 / z;
     if (animasi) {
       this.cam.pan(cx, cy, DURASI, 'Sine.easeInOut', true);
       this.cam.zoomTo(z, DURASI, 'Sine.easeInOut', true);

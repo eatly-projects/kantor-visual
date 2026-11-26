@@ -10,6 +10,7 @@ const BAWAAN = {
   bacaTranskrip: true,
   menganggurSetelahMenit: 10,
   hapusSetelahMenit: 120,
+  folderAsisten: 'C:\\projects\\kantor-digital\\asisten', // hanya dibaca untuk angka antrean
 };
 
 // Samakan bentuk path: huruf kecil, garis miring "/", tanpa "/" di akhir.
@@ -37,6 +38,25 @@ export function muatConfig(berkas) {
     }));
   if (!config.ruanganLain || typeof config.ruanganLain.nama !== 'string') config.ruanganLain = BAWAAN.ruanganLain;
   return config;
+}
+
+// Cari ruangan dari nama folder transkrip Claude, misalnya "C--projects-1O1-Cabin-Sales-Pickup".
+// Claude mengganti semua tanda selain huruf/angka dengan "-", jadi folder config dikodekan dengan cara yang sama.
+export function cariRuanganKlaude(config, namaFolder) {
+  if (typeof namaFolder !== 'string' || !namaFolder) return null;
+  const n = namaFolder.toLowerCase();
+  let terbaik = null;
+  let panjang = -1;
+  for (const r of config.ruangan) {
+    for (const f of r.folder) {
+      const kode = f.replace(/[^a-z0-9]/g, '-');
+      if ((n === kode || n.startsWith(`${kode}-`)) && kode.length > panjang) {
+        terbaik = r;
+        panjang = kode.length;
+      }
+    }
+  }
+  return terbaik ? { id: terbaik.id, nama: terbaik.nama } : { id: config.ruanganLain.id, nama: config.ruanganLain.nama };
 }
 
 // Cari ruangan untuk sebuah cwd. Kecocokan terpanjang menang (subfolder bisa punya ruangan sendiri).

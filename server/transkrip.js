@@ -76,7 +76,8 @@ export function pantauTranskrip({ padaData, log = console.log, folder = path.joi
       const r = ringkasBaris(o);
       o = null;
       if (!r) continue;
-      if (mengandungTerlarang(r.cwd)) continue;
+      r.folderKlaude = path.basename(path.dirname(berkas)); // cadangan pencocokan ruangan
+      if (mengandungTerlarang(r.cwd, r.folderKlaude)) continue;
       try { padaData(r); } catch (err) { log(`[transkrip] gagal memproses: ${err.message}`); }
     }
     gabung = null;

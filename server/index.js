@@ -11,6 +11,7 @@ import { ringkasHook, tafsirkan } from './kejadian.js';
 import { mengandungTerlarang } from './saringan.js';
 import { DaftarSesi } from './sesi.js';
 import { pantauTranskrip } from './transkrip.js';
+import { ringkasAsisten, bacaKejadianAsisten } from './asisten.js';
 
 const PORT = 4195;
 const HOST = '127.0.0.1'; // hanya bisa diakses dari laptop ini
@@ -39,6 +40,7 @@ function siarkan(pesan) {
 
 const daftar = new DaftarSesi({ config, siarkan, log });
 let jumlahDibuang = 0;
+let kabarAsisten = null; // kabar terakhir dari program asisten (untuk ditampilkan saat Asisten diklik)
 
 // ---------- HTTP ----------
 function kirimJson(res, kode, isi) {
@@ -70,6 +72,16 @@ function terimaKejadian(teksBody) {
   // Sesi lain yang menyentuh path terlarang: kejadian itu saja yang dibuang, sesinya tetap tampil.
   if (mengandungTerlarang(body.tool_input)) {
     jumlahDibuang++;
+    return;
+  }
+  // Kejadian dari program asisten: kirim tugas, tugas selesai, tanya Lutfi.
+  const ka = bacaKejadianAsisten(body, config);
+  if (ka) {
+    if (ka.dibuang) { jumlahDibuang++; return; }
+    if (ka.tolak) { log(`[asisten] dilewati: ${ka.tolak}`); return; }
+    kabarAsisten = ka.kabar;
+    siarkan({ jenis: 'asisten', kabar: ka.kabar });
+    log(`[asisten] ${ka.kabar.aksi} -> ${ka.kabar.namaRuangan}`);
     return;
   }
   const r = ringkasHook(body);
@@ -113,8 +125,14 @@ const server = http.createServer((req, res) => {
       return;
     }
 
+    // ringkasan antrean Asisten Pribadi: hanya angka, dibaca dari berkas project asisten
+    if (req.method === 'GET' && url.pathname === '/asisten') {
+      kirimJson(res, 200, ringkasAsisten(config.folderAsisten));
+      return;
+    }
+
     if (req.method === 'GET' && url.pathname === '/status') {
-      kirimJson(res, 200, { sesi: daftar.snapshot(), kejadianDibuang: jumlahDibuang, waktu: Date.now() });
+      kirimJson(res, 200, { sesi: daftar.snapshot(), asisten: kabarAsisten, kejadianDibuang: jumlahDibuang, waktu: Date.now() });
       return;
     }
 
@@ -138,7 +156,7 @@ wss.on('connection', (klien) => {
   klien.on('pong', () => { klien.hidup = true; });
   klien.on('error', () => {});
   klien.on('message', () => {}); // browser tidak perlu mengirim apa pun
-  klien.send(JSON.stringify({ jenis: 'snapshot', sesi: daftar.snapshot() }), () => {});
+  klien.send(JSON.stringify({ jenis: 'snapshot', sesi: daftar.snapshot(), asisten: kabarAsisten }), () => {});
 });
 wss.on('error', (err) => log('[ws] error:', err.message));
 

@@ -41,7 +41,7 @@ function gelembung(ctx, ox, latar = '#ffffff') {
   titik(ctx, ox + 7, 13, garis);
 }
 function buatIkon() {
-  const kanvas = createCanvas(9 * 16, 16);
+  const kanvas = createCanvas(11 * 16, 16);
   const g = kanvas.getContext('2d');
   const gelap = '#2b2533';
   // 0 berpikir
@@ -93,6 +93,23 @@ function buatIkon() {
   kotak(g, 128 + 9, 4, 1, 5, '#c9c2b8');
   titik(g, 128 + 6, 2, '#c9c2b8');
   titik(g, 128 + 7, 1, '#c9c2b8');
+  // 9 membawa tugas: kertas bergaris dengan klip emas
+  gelembung(g, 144, '#fff6e0');
+  kotak(g, 144 + 5, 2, 7, 8, '#ffffff');
+  kotak(g, 144 + 5, 2, 7, 1, '#c9c2b8');
+  kotak(g, 144 + 5, 9, 7, 1, '#c9c2b8');
+  for (const y of [4, 6, 8]) kotak(g, 144 + 6, y, 5, 1, '#8b94a8');
+  kotak(g, 144 + 7, 1, 3, 2, '#c9a45c');
+  // 10 tanya Lutfi: telepon dengan tanda tanya, gelembung kuning
+  gelembung(g, 160, '#ffd166');
+  kotak(g, 160 + 3, 2, 5, 9, gelap);
+  kotak(g, 160 + 4, 3, 3, 6, '#7fd0f0');
+  titik(g, 160 + 5, 9, '#ffffff');
+  kotak(g, 160 + 9, 2, 3, 1, '#d62828');
+  titik(g, 160 + 11, 3, '#d62828');
+  kotak(g, 160 + 10, 4, 2, 1, '#d62828');
+  titik(g, 160 + 10, 5, '#d62828');
+  titik(g, 160 + 10, 7, '#d62828');
   fs.writeFileSync(path.join(folderAset, 'ikon.png'), kanvas.toBuffer('image/png'));
 }
 
