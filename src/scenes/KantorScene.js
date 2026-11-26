@@ -1,13 +1,28 @@
-// Ruang contoh: memuat peta Tiled JSON, membuat jalur (easystar), dan menggerakkan karakter sesuai status sesi.
+// Lantai kantor: lobi + bar kopi + lounge, satu ruangan per project (7 meja), dan Lantai Atas untuk Asisten Pribadi.
+// Tim tiap ruangan bergerak sesuai status sesi Claude Code (lihat aturan peran di server/kejadian.js).
 
 import Phaser from 'phaser';
 import EasyStar from 'easystarjs';
-import { TILE, LEBAR_PETA, TINGGI_PETA, ZOOM, FRAME, FRAME_PER_VARIAN, JUMLAH_VARIAN } from '../ukuran.js';
+import { TILE, FRAME_PER_ORANG, ARAH, FRAME, IKON, TIM } from '../ukuran.js';
 import { Karakter } from '../lib/karakter.js';
+import { Kamera } from '../lib/kamera.js';
 import { toko } from '../lib/toko.js';
-import { varianUntuk } from '../lib/varian.js';
 
-const STATUS_DI_MEJA = new Set(['thinking', 'typing', 'reading', 'waiting-permission']);
+const PRIORITAS = { 'waiting-permission': 7, typing: 6, testing: 6, planning: 5, reading: 4, thinking: 3, done: 2, idle: 1 };
+const PENGEMBARA_MAKS = 3;
+
+function propti(o, nama, bawaan) {
+  const p = (o.properties || []).find((x) => x.name === nama);
+  return p ? p.value : bawaan;
+}
+
+// Suasana menurut jam: warna pengali seluruh lantai, kekuatan lampu, jendela malam.
+export function faseWaktu(jam) {
+  if (jam >= 6 && jam < 10) return { nama: 'pagi', warna: 0xfff3e2, lampu: 0.45, malam: false };
+  if (jam >= 10 && jam < 15) return { nama: 'siang', warna: null, lampu: 0.35, malam: false };
+  if (jam >= 15 && jam < 18) return { nama: 'sore', warna: 0xffdcb4, lampu: 0.7, malam: false };
+  return { nama: 'malam', warna: 0x8890c4, lampu: 1, malam: true };
+}
 
 export class KantorScene extends Phaser.Scene {
   constructor() {
@@ -15,183 +30,421 @@ export class KantorScene extends Phaser.Scene {
   }
 
   preload() {
-    this.load.tilemapTiledJSON('ruang', 'aset/ruang-contoh.json');
-    this.load.image('tileset-kantor', 'aset/tileset-kantor.png');
-    this.load.spritesheet('karakter', 'aset/karakter-placeholder.png', { frameWidth: 16, frameHeight: 16 });
+    this.load.tilemapTiledJSON('lantai', 'aset/lantai-kantor.json');
+    this.load.image('tileset-mewah', 'aset/tileset-mewah.png');
+    this.load.spritesheet('karakter', 'aset/karakter.png', { frameWidth: 16, frameHeight: 32 });
     this.load.spritesheet('ikon', 'aset/ikon.png', { frameWidth: 16, frameHeight: 16 });
+    this.load.atlas('perabot', 'aset/perabot.png', 'aset/perabot.json');
+    this.load.json('indeks-karakter', 'aset/karakter.json');
   }
 
   create() {
-    const peta = this.make.tilemap({ key: 'ruang' });
-    const tileset = peta.addTilesetImage('kantor', 'tileset-kantor');
-    this.lapisan = ['Lantai', 'Dinding', 'Perabot'].map((nama) => peta.createLayer(nama, tileset, 0, 0));
+    const url = new URLSearchParams(location.search);
+    const jamUji = Number(url.get('jam'));
+    this.fase = faseWaktu(Number.isFinite(jamUji) && url.has('jam') ? jamUji : new Date().getHours());
+    this.efek = url.get('efek') !== '0';
+    this.indeks = this.cache.json.get('indeks-karakter');
 
+    const peta = this.make.tilemap({ key: 'lantai' });
+    this.peta = peta;
+    const tileset = peta.addTilesetImage('kantor-mewah', 'tileset-mewah');
+    this.lapisLantai = peta.createLayer('Lantai', tileset, 0, 0).setDepth(-100);
+    this.lapisDinding = peta.createLayer('Dinding', tileset, 0, 0).setDepth(-50);
+    this.lebar = peta.widthInPixels;
+    this.tinggi = peta.heightInPixels;
+    if (this.fase.malam) this.tukarJendelaMalam();
+
+    this.taruhPerabot();
     this.buatGrid();
-    this.bacaTitik(peta);
+    this.bacaTitik();
     this.buatAnimasi();
+    this.buatLabel();
+    this.buatSuasana();
 
-    this.cameras.main.setZoom(ZOOM).centerOn((LEBAR_PETA * TILE) / 2, (TINGGI_PETA * TILE) / 2);
+    this.kamera = new Kamera(this, { lebar: this.lebar, tinggi: this.tinggi, saatKetuk: (x, y) => this.ketuk(x, y) });
+    this.kamera.lihatSemua(false);
 
-    this.karakter = new Map();
-    toko.dengar((p) => this.saatBerubah(p));
-    this.samakanDenganToko();
+    // Asisten Pribadi selalu ada di Lantai Atas
+    const kursiAsisten = this.titikAsisten.kursi;
+    this.asisten = new Karakter(this, { lembar: this.indeks.asisten[0], nama: 'Asisten Pribadi', peran: 'asisten', tx: kursiAsisten.tx, ty: kursiAsisten.ty });
+    this.asisten.jalanKe([], { jenis: 'kursi', ...kursiAsisten, posisi: 'kursi' });
 
-    // Pintu debug untuk tes otomatis (Playwright): siapa sedang apa dan di mana.
+    this.tim = new Map(); // id ruang -> { anggota: Map, penugasan: Map, aktif }
+    toko.dengar(() => this.samakan());
+    this.samakan();
+    this.time.addEvent({ delay: 3000, loop: true, callback: () => this.aturJalanJalan() });
+
     window.__kantor = {
       siap: true,
-      grid: this.grid,
-      karakter: () => [...this.karakter.values()].map((k) => ({
-        id: k.id,
-        status: k.status,
-        x: Math.round(k.x),
-        y: Math.round(k.y),
-        tx: k.tx,
-        ty: k.ty,
-        anim: k.sprite.anims.currentAnim ? k.sprite.anims.currentAnim.key : null,
-        berjalan: k.berjalan(),
-        duduk: k.duduk,
-        tujuan: k.tujuan ? k.tujuan.jenis : null,
+      fase: this.fase.nama,
+      karakter: () => this.semuaKarakter().map((k) => ({
+        nama: k.nama, ruang: k.ruang || 'asisten', peran: k.peran, status: k.status, x: Math.round(k.x), y: Math.round(k.y),
+        anim: k.sprite.anims.currentAnim ? k.sprite.anims.currentAnim.key : null, berjalan: k.berjalan(), tujuan: k.tujuan ? k.tujuan.jenis : null,
       })),
+      fokus: (id) => this.fokusRuang(id),
+      lihatSemua: () => this.kamera.lihatSemua(),
+      zoom: (f) => this.kamera.tombolZoom(f),
+      ruang: () => [...this.daerah.values()].map((d) => ({ id: d.id, nama: d.nama, jenis: d.jenis })),
     };
   }
 
+  // ---------- pembangunan lantai ----------
+  tukarJendelaMalam() {
+    const pasangan = JSON.parse(propti(this.peta, 'tukarMalam', '[]'));
+    for (const [siang, malam] of pasangan) this.lapisDinding.replaceByIndex(siang, malam);
+  }
+
+  taruhPerabot() {
+    this.halangPerabot = [];
+    this.biayaPerabot = [];
+    const lapis = this.peta.getObjectLayer('Perabot');
+    for (const o of lapis ? lapis.objects : []) {
+      const tapak = [propti(o, 'tapakX'), propti(o, 'tapakY'), propti(o, 'tapakW', 1), propti(o, 'tapakH', 1)];
+      if (propti(o, 'halang', false)) this.halangPerabot.push(tapak);
+      if (propti(o, 'biaya')) this.biayaPerabot.push(tapak);
+      if (o.visible === false || propti(o, 'tak_terlihat', false)) continue;
+      const img = this.add.image(o.x, o.y + o.height, 'perabot', o.name).setOrigin(0, 1);
+      if (propti(o, 'balik', false)) img.setFlipX(true);
+      const dasar = o.y + o.height;
+      img.setDepth(propti(o, 'atas', false) ? dasar + 19 : dasar + propti(o, 'kedalaman', 0));
+    }
+  }
+
   buatGrid() {
+    const W = this.peta.width;
+    const H = this.peta.height;
     this.grid = [];
-    for (let y = 0; y < TINGGI_PETA; y++) {
+    for (let y = 0; y < H; y++) {
       const baris = [];
-      for (let x = 0; x < LEBAR_PETA; x++) {
-        let ada = false;
-        let halang = false;
-        for (const l of this.lapisan) {
-          const t = l.getTileAt(x, y);
-          if (!t) continue;
-          ada = true;
-          if (t.properties && t.properties.menghalangi) halang = true;
-        }
-        baris.push(!ada || halang ? 1 : 0);
+      for (let x = 0; x < W; x++) {
+        const lantai = this.lapisLantai.getTileAt(x, y);
+        const dinding = this.lapisDinding.getTileAt(x, y);
+        const halang = !lantai || (dinding && dinding.properties && dinding.properties.menghalangi);
+        baris.push(halang ? 1 : 0);
       }
       this.grid.push(baris);
     }
+    const tandai = (daftar, nilai) => {
+      for (const [x0, y0, w, h] of daftar) for (let y = y0; y < y0 + h; y++) for (let x = x0; x < x0 + w; x++) if (this.grid[y] && this.grid[y][x] !== undefined && this.grid[y][x] !== 1) this.grid[y][x] = nilai;
+    };
+    tandai(this.biayaPerabot, 2);
+    tandai(this.halangPerabot, 1);
     this.easystar = new EasyStar.js();
     this.easystar.setGrid(this.grid);
-    this.easystar.setAcceptableTiles([0]);
+    this.easystar.setAcceptableTiles([0, 2]);
+    this.easystar.setTileCost(2, 8);
     this.easystar.enableSync();
   }
 
-  bacaTitik(peta) {
-    const lapisanTitik = peta.getObjectLayer('Titik');
-    const objek = lapisanTitik ? lapisanTitik.objects : [];
-    const keTile = (o) => ({ nama: o.name, tx: Math.floor(o.x / TILE), ty: Math.floor(o.y / TILE) });
-    this.pintu = keTile(objek.find((o) => o.name === 'pintu') || { name: 'pintu', x: 9 * TILE, y: 12 * TILE });
-    this.kursi = objek.filter((o) => o.name.startsWith('kursi')).map((o) => ({ ...keTile(o), dipakai: null }));
-    this.santai = objek.filter((o) => o.name.startsWith('santai')).map(keTile);
+  bacaTitik() {
+    this.ruangTitik = new Map(); // id -> { kursi: {kunci: titik}, papan, pintu }
+    this.tempatRehat = [];
+    this.titikAsisten = { kursi: null, santai: [] };
+    const keTitik = (o) => ({ nama: o.name, tx: Math.floor(o.x / TILE), ty: Math.floor(o.y / TILE), hadap: propti(o, 'hadap', 'bawah') });
+    const ambil = (id) => {
+      if (!this.ruangTitik.has(id)) this.ruangTitik.set(id, { kursi: {}, papan: null, pintu: null });
+      return this.ruangTitik.get(id);
+    };
+    for (const o of this.peta.getObjectLayer('Titik').objects) {
+      const t = keTitik(o);
+      const jenis = o.type;
+      const ruang = propti(o, 'ruang');
+      if (jenis === 'kursi') ambil(ruang).kursi[`${propti(o, 'peran')}-${propti(o, 'urut')}`] = t;
+      else if (jenis === 'papan') ambil(ruang).papan = t;
+      else if (jenis === 'pintu') ambil(ruang).pintu = t;
+      else if (jenis === 'bar' || jenis === 'santai') this.tempatRehat.push({ ...t, jenis, posisi: jenis === 'bar' || t.hadap === 'atas' ? 'belakang' : 'sofa' });
+      else if (jenis === 'asisten') this.titikAsisten.kursi = t;
+      else if (jenis === 'asisten-santai') this.titikAsisten.santai.push({ ...t, posisi: o.name === 'asisten-sofa' ? 'sofa' : 'berdiri' });
+    }
+    this.daerah = new Map();
+    for (const o of this.peta.getObjectLayer('Daerah').objects) {
+      this.daerah.set(o.name, { id: o.name, nama: propti(o, 'nama'), jenis: propti(o, 'jenis'), x: o.x, y: o.y, width: o.width, height: o.height });
+    }
   }
 
   buatAnimasi() {
-    for (let v = 0; v < JUMLAH_VARIAN; v++) {
-      const f = (daftar) => this.anims.generateFrameNumbers('karakter', { frames: daftar.map((n) => v * FRAME_PER_VARIAN + n) });
-      this.anims.create({ key: `diam-${v}`, frames: f(FRAME.diam), frameRate: 2, repeat: -1 });
-      this.anims.create({ key: `jalan-${v}`, frames: f(FRAME.jalan), frameRate: 8, repeat: -1 });
-      this.anims.create({ key: `ketik-${v}`, frames: f(FRAME.ketik), frameRate: 6, repeat: -1 });
-      this.anims.create({ key: `duduk-${v}`, frames: f(FRAME.duduk), frameRate: 1, repeat: -1 });
-      this.anims.create({ key: `baca-${v}`, frames: f(FRAME.baca), frameRate: 1, repeat: -1 });
+    const total = this.textures.get('karakter').frameTotal - 1;
+    const jumlahOrang = Math.floor(total / FRAME_PER_ORANG);
+    for (let s = 0; s < jumlahOrang; s++) {
+      const b = s * FRAME_PER_ORANG;
+      const f = (baris, daftar) => daftar.map((n) => ({ key: 'karakter', frame: b + ARAH[baris] * 8 + n }));
+      for (const arah of ['bawah', 'atas', 'kanan']) {
+        this.anims.create({ key: `jalan-${arah}-${s}`, frames: f(arah, FRAME.jalan), frameRate: 7, repeat: -1 });
+        this.anims.create({ key: `diam-${arah}-${s}`, frames: f(arah, [FRAME.diam]), frameRate: 1, repeat: -1 });
+      }
+      this.anims.create({ key: `ketik-${s}`, frames: f('bawah', FRAME.ketik), frameRate: 6, repeat: -1 });
+      this.anims.create({ key: `baca-${s}`, frames: f('bawah', FRAME.baca), frameRate: 1.5, repeat: -1 });
+      this.anims.create({ key: `duduk-${s}`, frames: f('bawah', [FRAME.duduk]), frameRate: 1, repeat: -1 });
+      this.anims.create({ key: `duduk-atas-${s}`, frames: f('atas', [FRAME.duduk]), frameRate: 1, repeat: -1 });
     }
   }
 
-  // ---------- menyamakan karakter dengan data server ----------
-  saatBerubah(p) {
-    if (!p) return;
-    if (p.jenis === 'sesi') this.terapkanSesi(p.sesi);
-    else if (p.jenis === 'hapus') this.suruhPergi(p.id);
-    else if (p.jenis === 'snapshot') this.samakanDenganToko();
-    this.perbaruiLabel();
-  }
-
-  samakanDenganToko() {
-    for (const id of this.karakter.keys()) if (!toko.sesi.has(id)) this.suruhPergi(id);
-    for (const s of toko.sesi.values()) this.terapkanSesi(s);
-    this.perbaruiLabel();
-  }
-
-  terapkanSesi(s) {
-    let k = this.karakter.get(s.id);
-    if (!k) {
-      k = new Karakter(this, { id: s.id, varian: varianUntuk(s.id), label: s.namaRuangan, tx: this.pintu.tx, ty: this.pintu.ty });
-      k.kursi = this.ambilKursi(s.id);
-      this.karakter.set(s.id, k);
+  buatLabel() {
+    this.label = [];
+    const daftar = JSON.parse(propti(this.peta, 'label', '[]'));
+    for (const l of daftar) {
+      const ruang = l.jenis === 'ruang';
+      const t = this.add.text(l.x, l.y, l.teks, {
+        fontFamily: ruang ? 'Georgia, "Times New Roman", serif' : 'system-ui, Segoe UI, sans-serif',
+        fontSize: ruang ? '15px' : '11px',
+        color: ruang ? '#c9c6d3' : '#5b5466',
+        backgroundColor: ruang ? 'rgba(18, 20, 30, 0.88)' : 'rgba(255, 255, 255, 0.85)',
+        padding: ruang ? { x: 9, y: 4 } : { x: 6, y: 2 },
+        resolution: 2,
+      }).setOrigin(0.5, ruang ? 1 : 0.5).setDepth(ruang ? 9500 : 9400);
+      this.label.push({ t, ruang: l.ruang, jenis: l.jenis, lebarAsli: t.width });
     }
-    if (k.pergi) k.pergi = false; // sesi kembali sebelum sempat keluar
-    k.setStatus(s.status);
-    this.arahkan(k);
+    // semua nama ruangan project memakai ukuran yang sama (diatur oleh nama terpanjang)
+    this.lebarLabelMaks = Math.max(1, ...this.label.filter((l) => l.jenis === 'ruang' && l.ruang !== 'asisten').map((l) => l.lebarAsli));
   }
 
-  perbaruiLabel() {
-    const hitung = new Map();
-    const total = new Map();
-    for (const s of toko.sesi.values()) total.set(s.namaRuangan, (total.get(s.namaRuangan) || 0) + 1);
-    const urut = [...toko.sesi.values()].sort((a, b) => a.mulai - b.mulai);
-    for (const s of urut) {
-      const k = this.karakter.get(s.id);
-      if (!k) continue;
-      const ke = (hitung.get(s.namaRuangan) || 0) + 1;
-      hitung.set(s.namaRuangan, ke);
-      k.setLabel(total.get(s.namaRuangan) > 1 ? `${s.namaRuangan} (${ke})` : s.namaRuangan);
+  buatSuasana() {
+    // warna suasana (pagi/sore/malam) mengalikan seluruh lantai
+    if (this.fase.warna != null) {
+      this.add.rectangle(-200, -200, this.lebar + 400, this.tinggi + 400, this.fase.warna).setOrigin(0).setBlendMode(Phaser.BlendModes.MULTIPLY).setDepth(8500);
+    }
+    // ruangan yang kosong diredupkan (lebih gelap saat malam karena lampunya mati)
+    this.redup = new Map();
+    this.alphaRedup = { pagi: 0.25, siang: 0.25, sore: 0.35, malam: 0.5 }[this.fase.nama];
+    for (const d of this.daerah.values()) {
+      if (d.jenis !== 'proyek') continue;
+      const r = this.add.rectangle(d.x + 4, d.y + 4, d.width - 8, d.height - 8, 0x0a0d18, this.alphaRedup).setOrigin(0).setDepth(8400);
+      this.redup.set(d.id, r);
+    }
+    // lampu: cahaya lembut (titik cahaya)
+    this.lampuRuang = new Map();
+    for (const o of this.peta.getObjectLayer('Lampu').objects) {
+      const warna = Phaser.Display.Color.HexStringToColor(propti(o, 'warna', '#fff1d6')).color;
+      const kuat = propti(o, 'kuat', 0.5) * this.fase.lampu;
+      const cahaya = this.add.pointlight(o.x, o.y, warna, propti(o, 'radius', 90), kuat * 0.18, 0.06).setDepth(8600);
+      const ruang = propti(o, 'ruang');
+      if (ruang) {
+        if (!this.lampuRuang.has(ruang)) this.lampuRuang.set(ruang, []);
+        this.lampuRuang.get(ruang).push(cahaya);
+        cahaya.setVisible(false);
+      }
+    }
+    // cahaya berpendar (bloom) hanya sore/malam, saat lampu menyala; siang hari marmer putih jadi silau
+    if (this.efek && (this.fase.nama === 'sore' || this.fase.nama === 'malam')) {
+      try {
+        Phaser.Actions.AddEffectBloom(this.cameras.main, { threshold: 0.86, blurRadius: 2, blurSteps: 3, blendAmount: 0.35 });
+      } catch (err) {
+        console.warn('Efek cahaya (bloom) dilewati:', err.message);
+      }
     }
   }
 
-  ambilKursi(id) {
-    const kosong = this.kursi.find((k) => !k.dipakai);
-    if (!kosong) return null;
-    kosong.dipakai = id;
-    return kosong;
-  }
-
-  pilihTempatSantai(k) {
-    const terpakai = new Set();
-    for (const lain of this.karakter.values()) {
-      if (lain !== k && lain.tujuan && lain.tujuan.jenis === 'santai') terpakai.add(`${lain.tujuan.tx},${lain.tujuan.ty}`);
-    }
-    return this.santai.find((t) => !terpakai.has(`${t.tx},${t.ty}`)) || this.santai[0];
-  }
-
-  // Tentukan ke mana karakter harus berjalan sesuai statusnya.
-  arahkan(k) {
-    if (k.pergi) return;
-    let ingin;
-    if (STATUS_DI_MEJA.has(k.status)) ingin = 'kursi';
-    else if (k.status === 'done') ingin = 'santai';
-    else ingin = k.tujuan ? k.tujuan.jenis : 'kursi'; // idle: tetap di tempat, kecuali baru datang
-    if (ingin === 'kursi' && !k.kursi) ingin = 'santai'; // semua kursi penuh
-    if (k.tujuan && k.tujuan.jenis === ingin) return;
-
-    const tempat = ingin === 'kursi' ? k.kursi : this.pilihTempatSantai(k);
-    if (!tempat) return;
-    this.berjalanKe(k, { jenis: ingin, tx: tempat.tx, ty: tempat.ty });
-  }
-
+  // ---------- jalan ----------
   berjalanKe(k, tujuan) {
     let jalur = null;
     this.easystar.findPath(k.tx, k.ty, tujuan.tx, tujuan.ty, (hasil) => { jalur = hasil; });
     this.easystar.calculate();
-    if (!jalur) jalur = [{ x: tujuan.tx, y: tujuan.ty }]; // tidak ada jalan: langsung pindah
+    if (!jalur) jalur = [{ x: tujuan.tx, y: tujuan.ty }];
     k.jalanKe(jalur, tujuan);
   }
 
-  suruhPergi(id) {
-    const k = this.karakter.get(id);
-    if (!k || k.pergi) return;
-    k.pergi = true;
-    if (k.kursi) { k.kursi.dipakai = null; k.kursi = null; }
-    this.berjalanKe(k, { jenis: 'pintu', tx: this.pintu.tx, ty: this.pintu.ty });
+  // ---------- tim per ruangan ----------
+  lembarUntuk(indeksRuang, peran, urut) {
+    const daftar = this.indeks[peran] || this.indeks.engineer;
+    const geser = { pm: 1, engineer: 3, tester: 1, designer: 2 }[peran] || 1;
+    return daftar[(indeksRuang * geser + urut - 1) % daftar.length];
   }
 
-  update(_waktu, dt) {
-    for (const [id, k] of this.karakter) {
-      k.update(Math.min(dt, 100));
-      if (k.selesai) {
-        k.hancurkan();
-        this.karakter.delete(id);
+  samakan() {
+    const sesi = [...toko.sesi.values()];
+    // Asisten
+    const sesiAsisten = sesi.filter((s) => s.ruangan === 'asisten');
+    this.aturStatus(this.asisten, gabungStatus(sesiAsisten.map((s) => s.status)), () => this.titikAsisten.kursi, 'kursi');
+
+    const urutRuang = [...this.daerah.values()].filter((d) => d.jenis === 'proyek').map((d) => d.id);
+    for (const [i, id] of urutRuang.entries()) {
+      const diRuang = sesi.filter((s) => s.ruangan === id);
+      let t = this.tim.get(id);
+      if (diRuang.length && (!t || !t.aktif)) t = this.timMasuk(id, i);
+      if (!diRuang.length && t && t.aktif) { this.timKeluar(id); continue; }
+      if (!t || !t.aktif) continue;
+      this.tugaskan(t, diRuang);
+    }
+  }
+
+  timMasuk(id, indeksRuang) {
+    const titik = this.ruangTitik.get(id);
+    const lama = this.tim.get(id);
+    if (lama) for (const k of lama.anggota.values()) k.hancurkan();
+    const t = { id, aktif: true, anggota: new Map(), penugasan: new Map() };
+    TIM.forEach((a, n) => {
+      const k = new Karakter(this, {
+        lembar: this.lembarUntuk(indeksRuang, a.peran, a.urut), nama: a.nama, peran: a.peran,
+        tx: titik.pintu.tx, ty: titik.pintu.ty,
+      });
+      k.ruang = id;
+      k.kunci = a.kunci;
+      k.siap = false; // masuk bergiliran lewat pintu
+      k.sprite.setVisible(false);
+      this.time.delayedCall(n * 450, () => {
+        if (k.pergi) return;
+        k.siap = true;
+        k.sprite.setVisible(true);
+        this.samakan();
+      });
+      t.anggota.set(a.kunci, k);
+    });
+    this.tim.set(id, t);
+    this.nyalakanRuang(id, true);
+    return t;
+  }
+
+  timKeluar(id) {
+    const t = this.tim.get(id);
+    const titik = this.ruangTitik.get(id);
+    t.aktif = false;
+    t.penugasan.clear();
+    for (const k of t.anggota.values()) {
+      k.setStatus('idle');
+      k.istirahat = null;
+      k.ikonTambahan = null;
+      k.pergi = true;
+      this.berjalanKe(k, { jenis: 'pintu', ...titik.pintu, posisi: 'berdiri' });
+    }
+    this.nyalakanRuang(id, false);
+  }
+
+  nyalakanRuang(id, nyala) {
+    const r = this.redup.get(id);
+    if (r) this.tweens.add({ targets: r, fillAlpha: nyala ? 0 : this.alphaRedup, duration: 600 });
+    for (const l of this.lampuRuang.get(id) || []) l.setVisible(nyala);
+    const label = this.label.find((l) => l.ruang === id);
+    if (label) label.t.setColor(nyala ? '#f6e3b4' : '#c9c6d3');
+  }
+
+  // Bagikan pekerjaan (sesi utama + subagent) ke anggota tim sesuai peran.
+  tugaskan(t, diRuang) {
+    const kerja = [];
+    for (const s of diRuang) {
+      kerja.push({ kunci: s.id, peran: s.peran || 'pm', status: s.status, alat: s.alat });
+      for (const a of s.subagen || []) kerja.push({ kunci: `${s.id}/${a.id}`, peran: a.peran || 'engineer', status: a.status });
+    }
+    const ada = new Set(kerja.map((k) => k.kunci));
+    for (const kunci of [...t.penugasan.keys()]) if (!ada.has(kunci)) t.penugasan.delete(kunci);
+
+    const peranDari = (kunciAnggota) => kunciAnggota.split('-')[0];
+    for (const k of kerja) {
+      const lama = t.penugasan.get(k.kunci);
+      if (lama && peranDari(lama) === k.peran) continue;
+      const terpakai = new Set([...t.penugasan.entries()].filter(([kk]) => kk !== k.kunci).map(([, v]) => v));
+      const calon = TIM.filter((a) => a.peran === k.peran).map((a) => a.kunci);
+      const pilihan = calon.find((c) => !terpakai.has(c)) || calon[0];
+      t.penugasan.set(k.kunci, pilihan);
+    }
+
+    const statusAnggota = new Map();
+    for (const k of kerja) {
+      const a = t.penugasan.get(k.kunci);
+      const s = statusAnggota.get(a);
+      if (!s || PRIORITAS[k.status] > PRIORITAS[s]) statusAnggota.set(a, k.status);
+    }
+    const titik = this.ruangTitik.get(t.id);
+    for (const [kunci, k] of t.anggota) {
+      const status = statusAnggota.get(kunci) || 'idle';
+      this.aturStatus(k, status, () => (status === 'planning' && titik.papan ? titik.papan : titik.kursi[kunci]), status === 'planning' ? 'papan' : 'kursi');
+    }
+  }
+
+  // Ubah status karakter dan arahkan ke tempat yang sesuai.
+  aturStatus(k, status, tempatFn, jenis) {
+    if (!k || k.pergi) return;
+    k.setStatus(status);
+    if (k.siap === false) return;
+    if (status !== 'idle' && k.istirahat) { k.istirahat = null; k.ikonTambahan = null; }
+    if (k.istirahat) return; // sedang rehat kopi, kembali nanti
+    const tempat = tempatFn();
+    if (!tempat) return;
+    if (k.tujuan && k.tujuan.jenis === jenis && k.tujuan.tx === tempat.tx && k.tujuan.ty === tempat.ty) return;
+    const posisi = jenis === 'kursi' ? 'kursi' : 'berdiri';
+    this.berjalanKe(k, { jenis, ...tempat, posisi });
+  }
+
+  // Sesekali anggota yang santai jalan ke bar kopi atau lounge, lalu kembali. Tidak berlebihan.
+  aturJalanJalan() {
+    const semua = this.semuaKarakter();
+    const sekarang = this.time.now;
+    for (const k of semua) {
+      if (!k.istirahat) continue;
+      if (k.diTujuan(k.istirahat.tempat.jenis)) k.ikonTambahan = IKON.kopi;
+      if (sekarang > k.istirahat.sampai) {
+        k.istirahat = null;
+        k.ikonTambahan = null;
+        this.kembaliKeKursi(k);
+      }
+    }
+    const sedang = semua.filter((k) => k.istirahat).length;
+    if (sedang >= PENGEMBARA_MAKS || Math.random() > 0.25) return;
+    const calon = semua.filter((k) => !k.pergi && !k.istirahat && k.status === 'idle' && !k.berjalan() && k.tujuan && k.tujuan.jenis === 'kursi');
+    if (!calon.length) return;
+    const k = calon[Math.floor(Math.random() * calon.length)];
+    const dipakai = new Set(semua.filter((x) => x.istirahat).map((x) => `${x.istirahat.tempat.tx},${x.istirahat.tempat.ty}`));
+    const pilihan = (k === this.asisten ? this.titikAsisten.santai : this.tempatRehat).filter((t) => !dipakai.has(`${t.tx},${t.ty}`));
+    if (!pilihan.length) return;
+    const tempat = pilihan[Math.floor(Math.random() * pilihan.length)];
+    k.istirahat = { tempat: { ...tempat, jenis: 'rehat' }, sampai: sekarang + 15000 + Math.random() * 12000 };
+    this.berjalanKe(k, { jenis: 'rehat', tx: tempat.tx, ty: tempat.ty, hadap: tempat.hadap, posisi: tempat.posisi });
+  }
+
+  kembaliKeKursi(k) {
+    if (k === this.asisten) {
+      this.berjalanKe(k, { jenis: 'kursi', ...this.titikAsisten.kursi, posisi: 'kursi' });
+      return;
+    }
+    const titik = this.ruangTitik.get(k.ruang);
+    if (titik) this.berjalanKe(k, { jenis: 'kursi', ...titik.kursi[k.kunci], posisi: 'kursi' });
+  }
+
+  semuaKarakter() {
+    const daftar = [this.asisten];
+    for (const t of this.tim.values()) daftar.push(...t.anggota.values());
+    return daftar.filter(Boolean);
+  }
+
+  // ---------- kamera ----------
+  ketuk(x, y) {
+    for (const d of this.daerah.values()) {
+      if (d.jenis === 'lobi') continue;
+      if (x >= d.x && x <= d.x + d.width && y >= d.y && y <= d.y + d.height) {
+        this.kamera.modeSemua = false;
+        this.kamera.fokus(d);
+        return;
       }
     }
   }
+
+  fokusRuang(id) {
+    const d = this.daerah.get(id);
+    if (!d) return;
+    this.kamera.modeSemua = false;
+    this.kamera.fokus(d);
+  }
+
+  update(_waktu, dt) {
+    const zoom = this.cameras.main.zoom;
+    for (const k of this.semuaKarakter()) k.update(Math.min(dt, 100), zoom);
+    for (const t of this.tim.values()) {
+      for (const [kunci, k] of t.anggota) {
+        if (k.selesai) { k.hancurkan(); t.anggota.delete(kunci); }
+      }
+    }
+    // label ruangan: ukuran tetap di layar, tidak melebihi lebar ruangan
+    for (const l of this.label) {
+      let batas;
+      if (l.jenis !== 'ruang') batas = (10 * TILE) / l.lebarAsli;
+      else if (l.ruang === 'asisten') batas = (34 * TILE * 0.94) / l.lebarAsli;
+      else batas = (16 * TILE * 0.94) / this.lebarLabelMaks;
+      l.t.setScale(Math.min(1 / zoom, batas));
+    }
+  }
+}
+
+function gabungStatus(daftar) {
+  let terbaik = 'idle';
+  for (const s of daftar) if ((PRIORITAS[s] || 0) > PRIORITAS[terbaik]) terbaik = s;
+  return terbaik;
 }

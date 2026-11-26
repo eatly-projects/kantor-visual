@@ -1,140 +1,145 @@
-// Satu karakter placeholder: berjalan mengikuti jalur, duduk di kursi, mengetik, membaca, atau santai.
+// Satu orang di kantor: berjalan mengikuti jalur (4 arah), duduk di kursi/sofa/bar,
+// mengetik, membaca, berdiri di papan tulis, dengan gelembung status di atas kepala.
 
-import { TILE, ZOOM, IKON } from '../ukuran.js';
+import { TILE, FRAME_PER_ORANG, IKON } from '../ukuran.js';
 
-const KECEPATAN = 44; // pixel dunia per detik (kira-kira 3 kotak per detik)
-const GESER_DUDUK = -4; // saat duduk, badan sedikit naik supaya terlihat di depan meja
+const KECEPATAN = 52; // pixel dunia per detik
 
 const IKON_STATUS = {
   thinking: IKON.berpikir,
+  planning: IKON.rencana,
   reading: IKON.baca,
+  testing: IKON.uji,
   'waiting-permission': IKON.menunggu,
   done: IKON.selesai,
-  idle: IKON.santai,
 };
 
-const tengah = (t) => t * TILE + TILE / 2;
+const tengahX = (tx) => tx * TILE + TILE / 2;
+const kakiY = (ty) => ty * TILE + TILE - 1;
 
 export class Karakter {
-  constructor(scene, { id, varian, label, tx, ty }) {
+  // opsi: { lembar, nama, peran, tx, ty, kedalamanLabel }
+  constructor(scene, opsi) {
     this.scene = scene;
-    this.id = id;
-    this.varian = varian;
-    this.tx = tx;
-    this.ty = ty;
-    this.x = tengah(tx);
-    this.y = tengah(ty);
-    this.jalur = []; // kotak-kotak yang masih harus dilewati
-    this.tujuan = null; // { jenis: 'kursi' | 'santai' | 'pintu', tx, ty }
-    this.duduk = false;
+    this.lembar = opsi.lembar;
+    this.nama = opsi.nama;
+    this.peran = opsi.peran;
+    this.tx = opsi.tx;
+    this.ty = opsi.ty;
+    this.x = tengahX(this.tx);
+    this.y = kakiY(this.ty);
+    this.jalur = [];
+    this.tujuan = null; // { jenis, tx, ty, hadap, posisi: 'kursi'|'sofa'|'belakang'|'berdiri' }
     this.status = 'idle';
-    this.kursi = null;
+    this.arah = 'bawah';
+    this.balik = false;
     this.pergi = false;
     this.selesai = false;
+    this.waktu = Math.random() * 1000;
+    this.ikonTambahan = null; // misalnya ikon kopi saat rehat
 
-    this.sprite = scene.add.sprite(this.x, this.y, 'karakter', varian * 10).setDepth(10);
-    this.ikon = scene.add.sprite(this.x, this.y, 'ikon', 0).setDepth(30).setVisible(false);
-    this.label = scene.add
-      .text(this.x, this.y, label, {
-        fontFamily: 'system-ui, Segoe UI, sans-serif',
-        fontSize: '20px',
-        color: '#ffffff',
-        backgroundColor: 'rgba(31, 27, 36, 0.78)',
-        padding: { x: 6, y: 2 },
-      })
-      .setOrigin(0.5, 0)
-      .setScale(1 / ZOOM)
-      .setDepth(31);
-    this.ikonDasarY = 0;
-    this.waktu = 0;
-  }
-
-  setLabel(teks) {
-    if (this.label.text !== teks) this.label.setText(teks);
+    this.sprite = scene.add.sprite(this.x, this.y, 'karakter', this.lembar * FRAME_PER_ORANG + 1).setOrigin(0.5, 1);
+    this.ikon = scene.add.sprite(this.x, this.y, 'ikon', 0).setOrigin(0.5, 1).setVisible(false).setDepth(9000);
+    this.label = scene.add.text(this.x, this.y, opsi.nama, {
+      fontFamily: 'system-ui, Segoe UI, sans-serif', fontSize: '12px', color: '#ffffff',
+      backgroundColor: 'rgba(24, 22, 32, 0.82)', padding: { x: 5, y: 2 }, resolution: 2,
+    }).setOrigin(0.5, 0).setDepth(9001).setVisible(false);
   }
 
   setStatus(status) {
     this.status = status;
   }
 
-  // jalur: daftar {x, y} dari easystar, termasuk kotak awal.
   jalanKe(jalur, tujuan) {
     this.tujuan = tujuan;
-    this.duduk = false;
     this.jalur = (jalur || []).filter((p, i) => !(i === 0 && p.x === this.tx && p.y === this.ty));
-    if (!this.jalur.length) {
-      // sudah berdiri di tujuan
-      this.duduk = tujuan.jenis === 'kursi';
-      if (tujuan.jenis === 'pintu' && this.pergi) this.selesai = true;
-    }
+    if (!this.jalur.length) this.sampai();
+  }
+
+  sampai() {
+    if (this.tujuan && this.tujuan.jenis === 'pintu' && this.pergi) this.selesai = true;
   }
 
   berjalan() {
     return this.jalur.length > 0;
   }
 
-  update(dt) {
+  diTujuan(jenis) {
+    return !this.jalur.length && this.tujuan && this.tujuan.jenis === jenis;
+  }
+
+  update(dt, zoom) {
     this.waktu += dt;
     if (this.jalur.length) {
-      const berikut = this.jalur[0];
-      const tujuanX = tengah(berikut.x);
-      const tujuanY = tengah(berikut.y);
-      const dx = tujuanX - this.x;
-      const dy = tujuanY - this.y;
+      const b = this.jalur[0];
+      const tx = tengahX(b.x);
+      const ty = kakiY(b.y);
+      const dx = tx - this.x;
+      const dy = ty - this.y;
       const jarak = Math.hypot(dx, dy);
       const langkah = (KECEPATAN * dt) / 1000;
+      if (Math.abs(dx) > Math.abs(dy)) { this.arah = 'kanan'; this.balik = dx < 0; } else if (Math.abs(dy) > 0.01) { this.arah = dy < 0 ? 'atas' : 'bawah'; this.balik = false; }
       if (jarak <= langkah) {
-        this.x = tujuanX;
-        this.y = tujuanY;
-        this.tx = berikut.x;
-        this.ty = berikut.y;
+        this.x = tx;
+        this.y = ty;
+        this.tx = b.x;
+        this.ty = b.y;
         this.jalur.shift();
+        if (!this.jalur.length) this.sampai();
       } else {
         this.x += (dx / jarak) * langkah;
         this.y += (dy / jarak) * langkah;
       }
-      if (Math.abs(dx) > 0.5) this.sprite.setFlipX(dx < 0);
-      if (!this.jalur.length && this.tujuan) {
-        this.duduk = this.tujuan.jenis === 'kursi';
-        if (this.tujuan.jenis === 'pintu' && this.pergi) this.selesai = true;
-      }
     }
 
-    const anim = this.pilihAnim();
-    const kunci = `${anim}-${this.varian}`;
-    if (!this.sprite.anims.currentAnim || this.sprite.anims.currentAnim.key !== kunci) {
-      this.sprite.play(kunci);
-      if (this.duduk) this.sprite.setFlipX(false);
-    }
+    // posisi gambar + urutan tumpuk sesuai tempat
+    const p = !this.jalur.length && this.tujuan ? this.tujuan.posisi : 'berdiri';
+    let bawah = this.y;
+    let kedalaman = this.y;
+    if (p === 'kursi') { bawah = this.ty * TILE + TILE + 6; kedalaman = this.ty * TILE + 15; }
+    else if (p === 'sofa') { bawah = this.ty * TILE + TILE - 1; kedalaman = this.ty * TILE + TILE + 1; }
+    else if (p === 'belakang') { bawah = this.ty * TILE + TILE - 2; kedalaman = this.ty * TILE + 14; }
+    this.sprite.setPosition(Math.round(this.x), Math.round(bawah)).setDepth(kedalaman);
 
-    const geser = this.duduk ? GESER_DUDUK : 0;
-    this.sprite.setPosition(Math.round(this.x), Math.round(this.y + geser));
-    this.label.setPosition(Math.round(this.x), Math.round(this.y + geser + 8)).setVisible(!this.pergi);
+    const anim = this.pilihAnim(p);
+    if (!this.sprite.anims.currentAnim || this.sprite.anims.currentAnim.key !== anim.kunci) this.sprite.play(anim.kunci);
+    this.sprite.setFlipX(anim.balik);
 
-    const frameIkon = this.pilihIkon();
-    if (frameIkon == null) {
+    // gelembung
+    const frame = this.sprite.visible ? this.pilihIkon() : null;
+    if (frame == null) {
       this.ikon.setVisible(false);
     } else {
-      const lompat = this.status === 'waiting-permission' ? Math.round(Math.abs(Math.sin(this.waktu / 180)) * -2) : 0;
-      this.ikon.setFrame(frameIkon).setVisible(true);
-      this.ikon.setPosition(Math.round(this.x + 6), Math.round(this.y + geser - 15 + lompat));
+      const lompat = this.status === 'waiting-permission' ? Math.round(Math.abs(Math.sin(this.waktu / 170)) * -3) : 0;
+      this.ikon.setFrame(frame).setVisible(true).setPosition(Math.round(this.x + 7), Math.round(bawah - 27 + lompat));
     }
+
+    // label nama: ukuran tetap di layar, hanya saat diperbesar
+    const tampil = zoom >= 2.2 && !this.pergi && this.sprite.visible;
+    this.label.setVisible(tampil);
+    if (tampil) this.label.setScale(1 / zoom).setPosition(Math.round(this.x), Math.round(bawah + 1));
   }
 
-  pilihAnim() {
-    if (this.jalur.length) return 'jalan';
-    if (this.duduk) {
-      if (this.status === 'typing') return 'ketik';
-      if (this.status === 'reading') return 'baca';
-      return 'duduk';
+  pilihAnim(posisi) {
+    const s = this.lembar;
+    if (this.jalur.length) return { kunci: `jalan-${this.arah}-${s}`, balik: this.balik };
+    const hadap = this.tujuan ? this.tujuan.hadap : 'bawah';
+    if (posisi === 'kursi' || posisi === 'sofa') {
+      if (posisi === 'kursi' && (this.status === 'typing' || this.status === 'testing')) return { kunci: `ketik-${s}`, balik: false };
+      if (posisi === 'kursi' && this.status === 'reading') return { kunci: `baca-${s}`, balik: false };
+      return { kunci: `duduk-${s}`, balik: false };
     }
-    return 'diam';
+    if (posisi === 'belakang') return { kunci: `duduk-atas-${s}`, balik: false };
+    if (hadap === 'kiri') return { kunci: `diam-kanan-${s}`, balik: true };
+    return { kunci: `diam-${hadap || 'bawah'}-${s}`, balik: false };
   }
 
   pilihIkon() {
     if (this.pergi) return null;
     if (this.status === 'waiting-permission') return IKON.menunggu; // selalu tampil, penting
     if (this.jalur.length) return null;
+    if (this.ikonTambahan != null) return this.ikonTambahan;
+    if (this.status === 'typing' && this.peran === 'designer') return IKON.desain;
     return IKON_STATUS[this.status] ?? null;
   }
 

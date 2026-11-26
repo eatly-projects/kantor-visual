@@ -1,9 +1,13 @@
-// Daftar sesi Claude Code yang sedang terlihat di kantor, plus aturan menganggur dan hapus otomatis.
+// Daftar sesi Claude Code yang sedang terlihat di kantor: status, peran yang sedang bekerja,
+// subagent yang aktif, plus aturan menganggur dan hapus otomatis.
 
 import { cariRuangan } from './ruangan.js';
 import { mengandungTerlarang } from './saringan.js';
+import { peranSubagent } from './kejadian.js';
 
-const STATUS_SIBUK = new Set(['thinking', 'typing', 'reading']);
+const STATUS_SIBUK = new Set(['thinking', 'planning', 'typing', 'testing', 'reading']);
+const SUBAGEN_MAKS = 6;
+const SUBAGEN_KEDALUWARSA_MENIT = 15;
 
 export class DaftarSesi {
   constructor({ config, siarkan, log = console.log }) {
@@ -14,10 +18,10 @@ export class DaftarSesi {
     this.diblokir = new Set(); // id sesi dari folder terlarang: semua kejadiannya dibuang
   }
 
-  // data: { sessionId, cwd, status, alat, sumber: 'hook'|'transkrip', waktu }
+  // data: { sessionId, cwd, status, peran, alat, agentId, agentType, subagen, pergi, sumber, waktu }
   // Hasil: 'baru' | 'ubah' | 'hapus' | 'dibuang' | 'abaikan'
   terapkan(data) {
-    const { sessionId, cwd, status, alat, sumber } = data;
+    const { sessionId, cwd, sumber } = data;
     const waktu = Number.isFinite(data.waktu) ? data.waktu : Date.now();
     if (!sessionId) return 'abaikan';
     if (this.diblokir.has(sessionId)) return 'dibuang';
@@ -28,31 +32,26 @@ export class DaftarSesi {
     }
 
     let s = this.sesi.get(sessionId);
+    let hasil = 'ubah';
     if (!s) {
-      if (status === 'pergi') return 'abaikan';
+      if (data.pergi) return 'abaikan';
       if (!cwd) return 'abaikan'; // tanpa folder kerja, ruangannya tidak diketahui
       if (Date.now() - waktu > this.config.hapusSetelahMenit * 60_000) return 'abaikan';
       const ruang = cariRuangan(this.config, cwd);
       s = {
-        id: sessionId,
-        ruangan: ruang.id,
-        namaRuangan: ruang.nama,
-        status: status && status !== 'pergi' ? status : 'idle',
-        alat: null,
-        sumber,
-        mulai: waktu,
-        diperbarui: waktu,
+        id: sessionId, ruangan: ruang.id, namaRuangan: ruang.nama,
+        status: 'idle', peran: 'pm', alat: null, subagen: new Map(),
+        sumber, mulai: waktu, diperbarui: waktu,
       };
-      s.alat = this.alatUntuk(s.status, alat);
       this.sesi.set(sessionId, s);
-      this.siarkan({ jenis: 'sesi', sesi: publik(s) });
-      return 'baru';
+      hasil = 'baru';
+    } else {
+      // Kalau hook sudah pernah masuk untuk sesi ini, data transkrip diabaikan (hook lebih tepat).
+      if (sumber === 'transkrip' && s.sumber === 'hook') return 'abaikan';
+      if (sumber === 'hook') s.sumber = 'hook';
     }
 
-    // Kalau hook sudah pernah masuk untuk sesi ini, data transkrip diabaikan (hook lebih tepat).
-    if (sumber === 'transkrip' && s.sumber === 'hook') return 'abaikan';
-    if (sumber === 'hook') s.sumber = 'hook';
-    if (status === 'pergi') {
+    if (data.pergi) {
       this.hapus(sessionId);
       return 'hapus';
     }
@@ -61,17 +60,41 @@ export class DaftarSesi {
       s.ruangan = ruang.id;
       s.namaRuangan = ruang.nama;
     }
-    if (status) {
-      s.status = status;
-      s.alat = this.alatUntuk(status, alat);
+
+    if (data.subagen === 'mulai' && data.agentId) {
+      if (s.subagen.size < SUBAGEN_MAKS) {
+        s.subagen.set(data.agentId, { id: data.agentId, peran: peranSubagent(data.agentType), status: 'thinking', diperbarui: waktu });
+      }
+      s.status = 'thinking';
+      s.peran = 'pm'; // PM membagi tugas
+    } else if (data.subagen === 'selesai' && data.agentId) {
+      s.subagen.delete(data.agentId);
+    } else if (data.agentId) {
+      // kejadian di dalam subagent: yang bergerak anggota tim tambahan, bukan sesi utama
+      let a = s.subagen.get(data.agentId);
+      if (!a && s.subagen.size < SUBAGEN_MAKS) {
+        a = { id: data.agentId, peran: peranSubagent(data.agentType), status: 'thinking', diperbarui: waktu };
+        s.subagen.set(data.agentId, a);
+      }
+      if (a) {
+        if (data.status) a.status = data.status;
+        if (data.peran) a.peran = data.peran;
+        a.diperbarui = waktu;
+      }
+    } else {
+      if (data.status) {
+        s.status = data.status;
+        s.alat = this.alatUntuk(data.status, data.alat);
+      }
+      if (data.peran) s.peran = data.peran;
     }
     s.diperbarui = Math.max(s.diperbarui, waktu);
     this.siarkan({ jenis: 'sesi', sesi: publik(s) });
-    return 'ubah';
+    return hasil;
   }
 
   alatUntuk(status, alat) {
-    return (status === 'typing' || status === 'reading' || status === 'waiting-permission') && alat ? alat : null;
+    return ['typing', 'testing', 'reading', 'waiting-permission', 'planning'].includes(status) && alat ? alat : null;
   }
 
   hapus(id) {
@@ -85,11 +108,18 @@ export class DaftarSesi {
       const diam = sekarang - s.diperbarui;
       if (diam > this.config.hapusSetelahMenit * 60_000) {
         this.hapus(s.id);
-      } else if (STATUS_SIBUK.has(s.status) && diam > this.config.menganggurSetelahMenit * 60_000) {
+        continue;
+      }
+      let berubah = false;
+      for (const [id, a] of s.subagen) {
+        if (sekarang - a.diperbarui > SUBAGEN_KEDALUWARSA_MENIT * 60_000) { s.subagen.delete(id); berubah = true; }
+      }
+      if (STATUS_SIBUK.has(s.status) && diam > this.config.menganggurSetelahMenit * 60_000) {
         s.status = 'idle';
         s.alat = null;
-        this.siarkan({ jenis: 'sesi', sesi: publik(s) });
+        berubah = true;
       }
+      if (berubah) this.siarkan({ jenis: 'sesi', sesi: publik(s) });
     }
   }
 
@@ -105,7 +135,9 @@ function publik(s) {
     ruangan: s.ruangan,
     namaRuangan: s.namaRuangan,
     status: s.status,
+    peran: s.peran,
     alat: s.alat,
+    subagen: [...s.subagen.values()].map((a) => ({ id: a.id, peran: a.peran, status: a.status })),
     sumber: s.sumber,
     mulai: s.mulai,
     diperbarui: s.diperbarui,

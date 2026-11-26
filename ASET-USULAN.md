@@ -1,6 +1,39 @@
-# Usulan Aset Gratis (belum diunduh)
+# Usulan Aset Gratis
 
-Disusun 25 Nov 2026. **Belum ada yang diunduh.** Claude akan meminta izin Lutfi sebelum mengunduh apa pun. Semua di bawah ini gratis.
+Disusun 25 Nov 2026, diperbarui 26 Nov 2026. Lutfi sudah mengizinkan semua unduhan di daftar ini. Semua aset di bawah gratis.
+
+## Status unduhan (26 Nov 2026)
+
+| No | Aset | Status |
+|---|---|---|
+| 1 | Pixel Agents (karakter + furnitur) | **Sudah diunduh** dari repo resmi GitHub ke `aset-unduhan/pixel-agents/` (165 berkas). Sudah dipakai. Kredit di `KREDIT.md`. |
+| 2 | Kenney Roguelike Indoor | **Belum.** kenney.nl menolak koneksi dari sini. |
+| 3 | Office Worker Sprites | **Belum.** OpenGameArt menolak akses otomatis (HTTP 403). |
+| 4 | Pixel Worker "Fukushima" | **Belum.** OpenGameArt (HTTP 403). |
+| 5 | Kenney RPG Urban Pack | **Belum.** kenney.nl menolak koneksi. |
+| 6 | Keyboard soundpack 1 | **Belum.** OpenGameArt (HTTP 403). |
+| 7 | Laptop typing | **Belum.** OpenGameArt (HTTP 403). |
+
+Nomor 2 sampai 7 **tidak dibutuhkan** untuk tampilan sekarang. Kantor sudah lengkap dengan Pixel Agents dan gambar buatan kode. Kalau nanti ingin menambah furnitur atau suara, Lutfi bisa mengunduhnya sendiri dengan langkah berikut.
+
+### Kalau ingin mengunduh sendiri (opsional)
+
+Untuk tiap aset:
+1. Buka alamatnya di Edge.
+2. Klik tombol **Download** di halaman itu. Di OpenGameArt, berkasnya ada di bagian "File(s)".
+3. Simpan, lalu ekstrak, ke folder tujuan di tabel berikut. Buat foldernya kalau belum ada.
+4. Beri tahu Claude. Claude akan mengecek lisensinya, menambahkannya ke `KREDIT.md`, lalu memakainya.
+
+| Aset | Alamat | Folder tujuan |
+|---|---|---|
+| Kenney Roguelike Indoor | https://kenney.nl/assets/roguelike-indoors | `C:\projects\kantor-digital\kantor-visual\aset-unduhan\kenney-roguelike-indoor\` |
+| Kenney RPG Urban Pack | https://kenney.nl/assets/rpg-urban-pack | `C:\projects\kantor-digital\kantor-visual\aset-unduhan\kenney-rpg-urban\` |
+| Office Worker Sprites | https://opengameart.org/content/office-worker-sprites | `C:\projects\kantor-digital\kantor-visual\aset-unduhan\office-worker-sprites\` |
+| Pixel Worker "Fukushima" | https://opengameart.org/content/pixel-worker-sprite-fukushima | `C:\projects\kantor-digital\kantor-visual\aset-unduhan\pixel-worker-fukushima\` |
+| Keyboard soundpack 1 | https://opengameart.org/content/keyboard-soundpack-1-typing-and-single-keystrokes | `C:\projects\kantor-digital\kantor-visual\aset-unduhan\suara\keyboard-soundpack-1\` |
+| Laptop typing | https://opengameart.org/node/190926 | `C:\projects\kantor-digital\kantor-visual\aset-unduhan\suara\laptop-typing\` |
+
+Tanda berhasil: folder tujuan berisi gambar `.png` (atau suara `.ogg`/`.wav`).
 
 > Catatan jujur: situs **itch.io** tidak bisa dibuka dari lingkungan ini (koneksi ditolak), dan **OpenGameArt** menolak akses otomatis (HTTP 403). Lisensi untuk aset dari dua situs itu diambil dari riset 25 Nov (`../riset-alat-kantor-visual.md`) dan hasil pencarian, **belum dicek ulang langsung di halamannya**. Ukuran berkasnya juga belum bisa dicek. Sebaiknya Lutfi membuka halamannya sekali di browser sebelum mengizinkan unduhan.
 

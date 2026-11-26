@@ -7,7 +7,7 @@ import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { WebSocketServer } from 'ws';
 import { muatConfig } from './ruangan.js';
-import { ringkasHook, statusDariKejadian } from './kejadian.js';
+import { ringkasHook, tafsirkan } from './kejadian.js';
 import { mengandungTerlarang } from './saringan.js';
 import { DaftarSesi } from './sesi.js';
 import { pantauTranskrip } from './transkrip.js';
@@ -78,11 +78,12 @@ function terimaKejadian(teksBody) {
     log('[hook] data tidak lengkap (tanpa id sesi atau nama kejadian), dilewati.');
     return;
   }
-  const status = statusDariKejadian(r);
-  const hasil = daftar.terapkan({ ...r, status, sumber: 'hook' });
+  const tafsir = tafsirkan(r) || {};
+  const hasil = daftar.terapkan({ ...r, ...tafsir, sumber: 'hook' });
   const s = daftar.sesi.get(r.sessionId);
   if (hasil !== 'dibuang') {
-    log(`[hook] ${s ? s.namaRuangan : '-'}: ${r.kejadian}${r.alat ? ` (${r.alat})` : ''} -> ${status || 'tetap'} [${hasil}]`);
+    const ket = tafsir.pergi ? 'pergi' : tafsir.subagen ? `subagent ${tafsir.subagen}` : `${tafsir.peran || '-'}/${tafsir.status || 'tetap'}`;
+    log(`[hook] ${s ? s.namaRuangan : '-'}: ${r.kejadian}${r.alat ? ` (${r.alat})` : ''}${r.agentId ? ' [subagent]' : ''} -> ${ket} [${hasil}]`);
   } else {
     jumlahDibuang++;
   }

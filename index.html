@@ -10,17 +10,28 @@
       <header class="kepala">
         <div>
           <h1>Kantor Digital</h1>
-          <p class="sub">Ruang contoh, tahap 1 (gambar karakter masih sementara)</p>
+          <p class="sub">Tim Claude Code bekerja di sini. Satu ruangan untuk tiap project.</p>
         </div>
-        <span id="sambungan" class="sambungan menyambung">Menyambung ke server kantor…</span>
+        <div class="kepala-kanan">
+          <span id="suasana" class="pil"></span>
+          <span id="sambungan" class="pil sambungan menyambung">Menyambung ke server kantor…</span>
+        </div>
       </header>
       <main class="isi">
         <section class="wadah-kanvas" aria-label="Tampilan kantor">
+          <div class="kontrol">
+            <button type="button" data-aksi="semua">Lihat seluruh lantai</button>
+            <button type="button" data-aksi="asisten">Ruang Asisten</button>
+            <span class="pemisah"></span>
+            <button type="button" data-aksi="perkecil" aria-label="Perkecil">− Perkecil</button>
+            <button type="button" data-aksi="perbesar" aria-label="Perbesar">+ Perbesar</button>
+          </div>
           <div id="kanvas"></div>
+          <p class="petunjuk">Seret untuk menggeser. Putar roda mouse atau cubit dengan dua jari untuk memperbesar. Klik sebuah ruangan untuk melihatnya dari dekat.</p>
         </section>
         <aside class="panel" aria-label="Siapa sedang apa">
           <h2>Siapa sedang apa</h2>
-          <ul id="daftar-sesi" class="daftar-sesi">
+          <ul id="daftar-sesi" class="daftar-ruang">
             <li class="kerangka"></li>
             <li class="kerangka"></li>
           </ul>
@@ -28,11 +39,15 @@
             <summary>Arti gelembung di atas kepala</summary>
             <ul>
               <li><b>…</b> sedang berpikir</li>
+              <li><b>Papan</b> Manajer Proyek menyusun rencana di papan tulis</li>
               <li><b>Buku</b> sedang membaca berkas atau internet</li>
+              <li><b>Kaca pembesar</b> Tester sedang menguji</li>
+              <li><b>Pena</b> Desainer sedang mendesain</li>
               <li><b>!</b> kuning: menunggu izin Lutfi</li>
-              <li><b>Centang</b> tugas selesai, istirahat di pojok santai</li>
-              <li><b>Z</b> santai, belum ada tugas</li>
+              <li><b>Centang</b> tugas selesai</li>
+              <li><b>Cangkir</b> sedang rehat kopi</li>
             </ul>
+            <p>Yang mengetik di komputer adalah Engineer (mengubah kode) atau Desainer (mengubah tampilan).</p>
           </details>
         </aside>
       </main>

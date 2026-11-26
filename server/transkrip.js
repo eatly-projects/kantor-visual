@@ -7,7 +7,7 @@ import path from 'node:path';
 import os from 'node:os';
 import chokidar from 'chokidar';
 import { mengandungTerlarang } from './saringan.js';
-import { statusAlat } from './kejadian.js';
+import { klasifikasiAlat } from './kejadian.js';
 
 const BACA_AWAL_BYTE = 256 * 1024; // saat server mulai: baca ekor berkas yang baru aktif
 const BACA_MAKS_BYTE = 8 * 1024 * 1024; // sekali baca paling banyak 8 MB
@@ -24,6 +24,7 @@ export function ringkasBaris(o) {
   const cwd = teks(o.cwd, 1000);
   if (!sessionId || o.isSidechain) return null;
   let status = null;
+  let peran = null;
   let alat = null;
   if (o.type === 'assistant') {
     const isi = o.message && o.message.content;
@@ -31,9 +32,10 @@ export function ringkasBaris(o) {
     if (pakai) {
       if (mengandungTerlarang(pakai.input)) return null; // menyentuh path terlarang: baris dibuang
       alat = teks(pakai.name, 120);
-      status = statusAlat(alat);
+      ({ status, peran } = klasifikasiAlat(alat, pakai.input)); // input hanya dilihat, tidak disimpan
     } else if (o.message && o.message.stop_reason === 'end_turn') {
       status = 'done';
+      peran = 'pm';
     } else {
       status = 'thinking';
     }
@@ -42,11 +44,12 @@ export function ringkasBaris(o) {
     status = 'thinking';
   } else if (o.type === 'system' && o.subtype === 'turn_duration') {
     status = 'done';
+    peran = 'pm';
   } else {
     return null;
   }
   const waktu = Date.parse(o.timestamp);
-  return { sessionId, cwd, status, alat, waktu: Number.isFinite(waktu) ? waktu : Date.now() };
+  return { sessionId, cwd, status, peran, alat, waktu: Number.isFinite(waktu) ? waktu : Date.now() };
 }
 
 export function pantauTranskrip({ padaData, log = console.log, folder = path.join(os.homedir(), '.claude', 'projects') }) {
