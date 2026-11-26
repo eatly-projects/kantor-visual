@@ -12,6 +12,7 @@ import { mengandungTerlarang } from './saringan.js';
 import { DaftarSesi } from './sesi.js';
 import { pantauTranskrip } from './transkrip.js';
 import { ringkasAsisten, bacaKejadianAsisten } from './asisten.js';
+import { pantauPapan } from './papan.js';
 
 const PORT = 4195;
 const HOST = '127.0.0.1'; // hanya bisa diakses dari laptop ini
@@ -40,6 +41,8 @@ function siarkan(pesan) {
 
 const daftar = new DaftarSesi({ config, siarkan, log });
 let jumlahDibuang = 0;
+// Papan tugas Asisten: daftar tugas per ruangan, disiarkan setiap berubah (juga memetakan folder worktree ke ruangannya).
+const papan = pantauPapan({ config, log, padaUbah: (p) => siarkan({ jenis: 'papan', papan: p }) });
 let kabarAsisten = null; // kabar terakhir dari program asisten (untuk ditampilkan saat Asisten diklik)
 
 // ---------- HTTP ----------
@@ -132,7 +135,12 @@ const server = http.createServer((req, res) => {
     }
 
     if (req.method === 'GET' && url.pathname === '/status') {
-      kirimJson(res, 200, { sesi: daftar.snapshot(), asisten: kabarAsisten, kejadianDibuang: jumlahDibuang, waktu: Date.now() });
+      kirimJson(res, 200, { sesi: daftar.snapshot(), asisten: kabarAsisten, papan: papan(), kejadianDibuang: jumlahDibuang, waktu: Date.now() });
+      return;
+    }
+
+    if (req.method === 'GET' && url.pathname === '/papan') {
+      kirimJson(res, 200, papan());
       return;
     }
 
@@ -156,7 +164,7 @@ wss.on('connection', (klien) => {
   klien.on('pong', () => { klien.hidup = true; });
   klien.on('error', () => {});
   klien.on('message', () => {}); // browser tidak perlu mengirim apa pun
-  klien.send(JSON.stringify({ jenis: 'snapshot', sesi: daftar.snapshot(), asisten: kabarAsisten }), () => {});
+  klien.send(JSON.stringify({ jenis: 'snapshot', sesi: daftar.snapshot(), asisten: kabarAsisten, papan: papan() }), () => {});
 });
 wss.on('error', (err) => log('[ws] error:', err.message));
 

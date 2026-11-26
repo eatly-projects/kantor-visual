@@ -17,6 +17,8 @@ const BENDA_BICARA = {
 };
 
 const PRIORITAS = { 'waiting-permission': 7, typing: 6, testing: 6, planning: 5, reading: 4, thinking: 3, done: 2, idle: 1 };
+// Status tugas di papan Asisten yang membuat ruangan menyala (masih ada perintah untuk project itu).
+const TUGAS_TERBUKA = new Set(['berjalan', 'antri', 'menunggu_izin', 'dikerjakan_lutfi']);
 const PENGEMBARA_MAKS = 3;
 
 function propti(o, nama, bawaan) {
@@ -343,6 +345,42 @@ export class KantorScene extends Phaser.Scene {
       if (!t || !t.aktif) continue;
       this.tugaskan(t, diRuang);
     }
+    this.aturRuangTugas();
+  }
+
+  // ---------- papan tugas Asisten: ruangan yang punya tugas terbuka ikut MENYALA + lencana "N tugas" ----------
+  tugasPerRuang() {
+    const per = new Map();
+    for (const t of toko.papan?.tugas || []) {
+      if (!TUGAS_TERBUKA.has(t.status)) continue;
+      const x = per.get(t.ruangan) || { jumlah: 0, izin: false };
+      x.jumlah += 1;
+      if (t.status === 'menunggu_izin') x.izin = true;
+      per.set(t.ruangan, x);
+    }
+    return per;
+  }
+
+  aturRuangTugas() {
+    const per = this.tugasPerRuang();
+    this.lencana ??= new Map();
+    for (const d of this.daerah.values()) {
+      if (d.jenis !== 'proyek') continue;
+      const tim = this.tim.get(d.id);
+      const info = per.get(d.id);
+      const nyala = Boolean(tim && tim.aktif) || Boolean(info);
+      if (this.nyalaRuang?.get(d.id) !== nyala) this.nyalakanRuang(d.id, nyala);
+      let b = this.lencana.get(d.id);
+      if (!info) { if (b) b.setVisible(false); continue; }
+      if (!b) {
+        b = this.add.text(0, 0, '', {
+          fontFamily: 'system-ui, Segoe UI, sans-serif', fontSize: '12px', color: '#1a1405', backgroundColor: '#e8c987',
+          padding: { x: 7, y: 3 }, resolution: 2,
+        }).setOrigin(0.5, 1).setDepth(9501);
+        this.lencana.set(d.id, b);
+      }
+      b.setText(`${info.izin ? '! nunggu izin · ' : ''}${info.jumlah} tugas`).setBackgroundColor(info.izin ? '#ffd166' : '#e8c987').setVisible(true);
+    }
   }
 
   timMasuk(id, indeksRuang) {
@@ -385,10 +423,13 @@ export class KantorScene extends Phaser.Scene {
       k.pergi = true;
       this.berjalanKe(k, { jenis: 'pintu', ...titik.pintu, posisi: 'berdiri' });
     }
-    this.nyalakanRuang(id, false);
+    // Tim pulang, tapi ruangan tetap menyala kalau masih ada tugas terbuka di papan Asisten.
+    this.nyalakanRuang(id, this.tugasPerRuang().has(id));
   }
 
   nyalakanRuang(id, nyala) {
+    this.nyalaRuang ??= new Map();
+    this.nyalaRuang.set(id, nyala);
     const r = this.redup.get(id);
     if (r) this.tweens.add({ targets: r, fillAlpha: nyala ? 0 : this.alphaRedup, duration: 600 });
     for (const l of this.lampuRuang.get(id) || []) l.setVisible(nyala);
@@ -662,6 +703,14 @@ export class KantorScene extends Phaser.Scene {
       else if (l.ruang === 'asisten') batas = (34 * TILE * 0.94) / l.lebarAsli;
       else batas = (16 * TILE * 0.94) / this.lebarLabelMaks;
       l.t.setScale(Math.min(1 / zoom, batas));
+    }
+    // lencana "N tugas" menempel di atas papan nama ruangan, ukurannya mengikuti papan nama
+    for (const [id, b] of this.lencana || []) {
+      if (!b.visible) continue;
+      const l = this.label.find((x) => x.ruang === id && x.jenis === 'ruang');
+      if (!l) continue;
+      b.setScale(l.t.scaleX);
+      b.setPosition(l.t.x, l.t.y - l.t.displayHeight - 3 * l.t.scaleY);
     }
   }
 }

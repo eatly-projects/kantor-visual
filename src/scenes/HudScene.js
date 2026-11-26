@@ -181,15 +181,19 @@ export class HudScene extends Phaser.Scene {
         y += tk.height + 10;
       }
 
+      const papan = toko.papan || {};
+      const adaTugas = (papan.tugas || []).length > 0 || (papan.riset || []).length > 0;
+      // Kalau ada daftar tugas, bagian "Siapa sedang apa" dibatasi supaya daftar tugas tetap kelihatan.
+      const batasSesi = adaTugas ? Math.round(maksTinggi * 0.45) : maksTinggi - 30;
       if (!ruang.length) {
-        const kosong = this.teks(pad, y, 'Semua ruangan sedang kosong. Untuk mencoba, ketik npm run simulasi di terminal.', gaya(13, '#e8e6ef', { wordWrap: { width: lebar - pad * 2 } }));
+        const kosong = this.teks(pad, y, adaTugas ? 'Belum ada sesi Claude yang jalan.' : 'Semua ruangan sedang kosong. Untuk mencoba, ketik npm run simulasi di terminal.', gaya(13, '#e8e6ef', { wordWrap: { width: lebar - pad * 2 } }));
         isi.push(kosong);
         y += kosong.height + 12;
       }
       let sisa = 0;
       for (const r of ruang) {
         const blok = this.blokRuang(r, lebar, pad, y);
-        if (y + blok.tinggi > maksTinggi - 30) { blok.benda.forEach((b) => b.destroy()); sisa++; continue; }
+        if (y + blok.tinggi > batasSesi) { blok.benda.forEach((b) => b.destroy()); sisa++; continue; }
         isi.push(...blok.benda);
         y += blok.tinggi;
       }
@@ -198,6 +202,7 @@ export class HudScene extends Phaser.Scene {
         isi.push(t);
         y += t.height + 10;
       }
+      if (adaTugas) y = this.gambarTugas({ isi, papan, lebar, pad, y, maksTinggi });
       y += 4;
     }
 
@@ -222,6 +227,136 @@ export class HudScene extends Phaser.Scene {
       const k = window.__kantor;
       if (k && k.tataUlang) k.tataUlang();
     }
+  }
+
+  // ---------- daftar tugas Asisten (realtime dari papan tugas Mandor), bisa di-scroll ----------
+  gambarTugas({ isi, papan, lebar, pad, y, maksTinggi }) {
+    const tugas = papan.tugas || [];
+    const terbuka = tugas.filter((t) => ['berjalan', 'antri', 'menunggu_izin', 'dikerjakan_lutfi'].includes(t.status));
+    const selesai = tugas.filter((t) => !terbuka.includes(t)).sort((a, b) => (b.selesai || 0) - (a.selesai || 0)).slice(0, 8);
+    const hitung = (s) => terbuka.filter((t) => t.status === s).length;
+
+    // kepala bagian
+    isi.push(this.add.graphics().lineStyle(1, EMAS, 0.35).lineBetween(pad, y, lebar - pad, y));
+    y += 10;
+    const judul = this.teks(pad, y, 'Daftar tugas', gaya(15, '#f3dfb0', { fontFamily: 'Georgia, "Times New Roman", serif' }));
+    const bagian = [];
+    if (hitung('menunggu_izin')) bagian.push(`${hitung('menunggu_izin')} nunggu izin`);
+    if (hitung('berjalan')) bagian.push(`${hitung('berjalan')} dikerjakan`);
+    if (hitung('antri')) bagian.push(`${hitung('antri')} antri`);
+    if (hitung('dikerjakan_lutfi')) bagian.push(`${hitung('dikerjakan_lutfi')} dikerjakan Lutfi`);
+    const ring = this.teks(0, y + 3, bagian.join(' · ') || 'tidak ada yang terbuka', gaya(11.5, hitung('menunggu_izin') ? '#ffd166' : '#b9b6c6'));
+    ring.setX(Math.max(judul.x + judul.width + 10, lebar - pad - ring.width));
+    if (ring.x + ring.width > lebar - pad + 1) { ring.setPosition(pad, y + judul.height + 2); y += ring.height + 2; }
+    isi.push(judul, ring);
+    y += judul.height + 8;
+
+    // baris-baris (dikelompokkan per ruangan; yang nunggu izin paling atas)
+    const URUT = { menunggu_izin: 0, berjalan: 1, antri: 2, dikerjakan_lutfi: 3 };
+    const kelompok = new Map();
+    for (const t of terbuka.sort((a, b) => (URUT[a.status] - URUT[b.status]) || ((a.urutan || 0) - (b.urutan || 0)))) {
+      if (!kelompok.has(t.ruangan)) kelompok.set(t.ruangan, { id: t.ruangan, nama: t.namaRuangan || t.proyek, tugas: [] });
+      kelompok.get(t.ruangan).tugas.push(t);
+    }
+    const baris = [];
+    for (const g of kelompok.values()) {
+      baris.push({ jenis: 'kepala', teks: g.nama, ruang: g.id });
+      for (const t of g.tugas) baris.push({ jenis: 'tugas', t });
+    }
+    if ((papan.riset || []).length) {
+      baris.push({ jenis: 'kepala', teks: 'Riset internet' });
+      for (const r of papan.riset) baris.push({ jenis: 'riset', r });
+    }
+    if (selesai.length) {
+      baris.push({ jenis: 'kepala', teks: 'Selesai 24 jam terakhir', redup: true });
+      for (const t of selesai) baris.push({ jenis: 'tugas', t });
+    }
+
+    // ukur semua baris, lalu tampilkan mulai dari baris ke-`barisAtas` sebanyak yang muat (digulir PER BARIS, tanpa celah)
+    const lebarTeks = lebar - pad * 2 - 10;
+    const objek = baris.map((b) => this.barisTugas(b, pad, lebarTeks));
+    const tinggiIsi = objek.reduce((n, o) => n + o.tinggi, 0);
+    const tinggiLihat = Math.max(120, Math.min(tinggiIsi, maksTinggi - y - 14));
+    // baris atas paling jauh: dari situ sampai akhir masih muat di jendela
+    let maksAtas = objek.length;
+    for (let n = 0; maksAtas > 0 && n + objek[maksAtas - 1].tinggi <= tinggiLihat; maksAtas--) n += objek[maksAtas - 1].tinggi;
+    this.barisAtas = Math.min(Math.max(0, this.barisAtas || 0), maksAtas);
+    let yIsi = 0;
+    objek.forEach((o, i) => {
+      const tampak = i >= this.barisAtas && yIsi + o.tinggi <= tinggiLihat + 1;
+      for (const b of o.benda) {
+        if (!tampak) { b.destroy(); continue; }
+        b.setY(b.y + y + yIsi);
+        isi.push(b);
+      }
+      if (tampak) yIsi += o.tinggi;
+    });
+    // gulir: roda mouse (desktop) atau geser jari (HP/tablet), satu baris per langkah
+    const zona = this.add.zone(0, y, lebar, tinggiLihat).setOrigin(0).setInteractive();
+    const geser = (langkah) => {
+      const baru = Math.min(Math.max(0, this.barisAtas + langkah), maksAtas);
+      if (baru !== this.barisAtas) { this.barisAtas = baru; this.gambar(); }
+    };
+    zona.on('wheel', (_p, _dx, dy) => {
+      this.sisaRoda = (this.sisaRoda || 0) + dy;
+      if (Math.abs(this.sisaRoda) >= 40) { geser(Math.trunc(this.sisaRoda / 40)); this.sisaRoda = 0; }
+    });
+    zona.on('pointerdown', (p) => { this.tarikY = p.y; });
+    zona.on('pointermove', (p) => {
+      if (!p.isDown || this.tarikY == null) return;
+      const d = this.tarikY - p.y;
+      if (Math.abs(d) >= 28) { this.tarikY = p.y; geser(d > 0 ? 1 : -1); }
+    });
+    zona.on('pointerup', () => { this.tarikY = null; });
+    isi.unshift(zona); // di bawah baris supaya baris kepala tetap bisa diklik
+    if (maksAtas > 0) {
+      // batang gulir tipis di kanan + petunjuk
+      const tinggiBatang = Math.max(24, (tinggiLihat * tinggiLihat) / tinggiIsi);
+      const yBatang = y + (this.barisAtas / maksAtas) * (tinggiLihat - tinggiBatang);
+      isi.push(this.add.graphics().fillStyle(EMAS, 0.25).fillRoundedRect(lebar - 7, y, 3, tinggiLihat, 2).fillStyle(EMAS, 0.8).fillRoundedRect(lebar - 7, yBatang, 3, tinggiBatang, 2));
+      const sisaBawah = this.barisAtas < maksAtas;
+      const petunjuk = this.teks(pad, y + tinggiLihat + 2, sisaBawah ? '▼ gulir untuk lihat tugas lainnya' : '▲ sudah paling bawah, gulir ke atas', gaya(11, '#9a97a8'));
+      isi.push(petunjuk);
+      return y + tinggiLihat + petunjuk.height + 6;
+    }
+    return y + tinggiLihat + 4;
+  }
+
+  barisTugas(b, pad, lebarTeks) {
+    const benda = [];
+    if (b.jenis === 'kepala') {
+      const t = this.teks(pad + 2, 2, b.teks, gaya(12.5, b.redup ? '#9a97a8' : '#f6e3b4', { fontStyle: 'bold' }));
+      benda.push(t);
+      if (b.ruang) {
+        const z = this.add.zone(0, 0, lebarTeks + pad * 2, t.height + 6).setOrigin(0).setInteractive({ useHandCursor: true });
+        z.on('pointerup', () => window.__kantor && window.__kantor.fokus(b.ruang));
+        benda.push(z);
+      }
+      return { tinggi: t.height + 6, benda };
+    }
+    if (b.jenis === 'riset') {
+      const r = b.r;
+      const t = this.teks(pad + 8, 0, `• Untuk ${r.untuk}: ${r.permintaan}`, gaya(12, '#e8e6ef', { wordWrap: { width: lebarTeks - 4 } }));
+      const s = this.teks(pad + 18, t.height + 1, r.status === 'antri' ? 'antri' : `mencari sejak ${r.sejak ? jamMenit(r.sejak) : '-'}`, gaya(11, '#8fd3ff'));
+      benda.push(t, s);
+      return { tinggi: t.height + s.height + 7, benda };
+    }
+    const t = b.t;
+    const kata = {
+      menunggu_izin: [`nunggu izin Lutfi${t.kode ? ` (bales "izin ${t.kode}")` : ''}`, '#ffd166'],
+      berjalan: [`dikerjakan${t.sejak ? ` · ${Math.max(1, Math.round((Date.now() - t.sejak) / 60000))} menit` : ''}`, '#4fd1a5'],
+      antri: [`antri${t.urutan ? ` ke-${t.urutan}` : ''}`, '#b9b6c6'],
+      dikerjakan_lutfi: ['dikerjakan Lutfi sendiri', '#e8c987'],
+      selesai: [`selesai ${t.selesai ? jamMenit(t.selesai) : ''}`, '#7fd17f'],
+      setengah: [`setengah ${t.selesai ? jamMenit(t.selesai) : ''}`, '#f0b45a'],
+      gagal: [`gagal ${t.selesai ? jamMenit(t.selesai) : ''}`, '#ff8a8a'],
+      batal: ['dibatalkan', '#9a97a8'],
+      berhenti: ['berhenti', '#9a97a8'],
+    }[t.status] || [t.status, '#b9b6c6'];
+    const judul = this.teks(pad + 8, 0, `• ${t.id}  ${t.judul}`, gaya(12, '#e8e6ef', { wordWrap: { width: lebarTeks - 4 } }));
+    const info = this.teks(pad + 18, judul.height + 1, `${kata[0]}${t.peminta ? ` · diminta ${t.peminta}` : ''}`, gaya(11, kata[1], { wordWrap: { width: lebarTeks - 14 } }));
+    benda.push(judul, info);
+    return { tinggi: judul.height + info.height + 7, benda };
   }
 
   blokRuang(r, lebar, pad, y0) {

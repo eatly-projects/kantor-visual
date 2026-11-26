@@ -6,6 +6,7 @@ export const toko = {
   sesi: new Map(), // id -> { id, ruangan, namaRuangan, status, alat, ... }
   sambungan: 'menyambung', // 'menyambung' | 'tersambung' | 'putus'
   kabarAsisten: null, // kabar terakhir dari program asisten { aksi, ruangan, namaRuangan, ringkas, waktu }
+  papan: { ada: false, tugas: [], riset: [] }, // papan tugas Asisten: { tugas: [{ id, ruangan, judul, status, ... }], riset: [] }
   dengar(fn) {
     pendengar.add(fn);
     return () => pendengar.delete(fn);
@@ -41,8 +42,12 @@ export function sambungkan() {
         // kabar baru dari program asisten: kirim tugas / tugas selesai / tanya Lutfi (dianimasikan)
         toko.kabarAsisten = pesan.kabar;
         kabari({ jenis: 'asisten', kabar: pesan.kabar });
+      } else if (pesan.jenis === 'papan' && pesan.papan && typeof pesan.papan === 'object') {
+        toko.papan = pesan.papan;
+        kabari({ jenis: 'papan' });
       } else if (pesan.jenis === 'snapshot' && Array.isArray(pesan.sesi)) {
         if (pesan.asisten && typeof pesan.asisten === 'object') toko.kabarAsisten = pesan.asisten; // tanpa animasi
+        if (pesan.papan && typeof pesan.papan === 'object') toko.papan = pesan.papan;
         const lama = new Set(toko.sesi.keys());
         toko.sesi.clear();
         for (const s of pesan.sesi) if (s && s.id) toko.sesi.set(s.id, s);
