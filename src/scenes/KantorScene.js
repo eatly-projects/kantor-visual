@@ -9,6 +9,7 @@ import { Kamera } from '../lib/kamera.js';
 import { toko } from '../lib/toko.js';
 import { GelembungBicara } from '../lib/gelembungBicara.js';
 import { kalimatKarakter, pilih } from '../lib/obrolan.js';
+import { tugasTerbuka } from '../lib/papan-tugas.js';
 
 // benda yang bisa diklik untuk kalimat lucu: nama gambar -> kolam kalimat
 const BENDA_BICARA = {
@@ -17,8 +18,8 @@ const BENDA_BICARA = {
 };
 
 const PRIORITAS = { 'waiting-permission': 7, typing: 6, testing: 6, planning: 5, reading: 4, thinking: 3, done: 2, idle: 1 };
-// Status tugas di papan Asisten yang membuat ruangan menyala (masih ada perintah untuk project itu).
-const TUGAS_TERBUKA = new Set(['berjalan', 'antri', 'menunggu_izin', 'dikerjakan_lutfi']);
+// Status tugas di papan Asisten yang membuat ruangan menyala: lihat tugasTerbuka di src/lib/papan-tugas.js
+// (berjalan termasuk "dicoba ulang", antri termasuk "dijeda", menunggu izin, dikerjakan Lutfi).
 const PENGEMBARA_MAKS = 3;
 
 function propti(o, nama, bawaan) {
@@ -352,7 +353,7 @@ export class KantorScene extends Phaser.Scene {
   tugasPerRuang() {
     const per = new Map();
     for (const t of toko.papan?.tugas || []) {
-      if (!TUGAS_TERBUKA.has(t.status)) continue;
+      if (!tugasTerbuka(t)) continue;
       const x = per.get(t.ruangan) || { jumlah: 0, izin: false };
       x.jumlah += 1;
       if (t.status === 'menunggu_izin') x.izin = true;

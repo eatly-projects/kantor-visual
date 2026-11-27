@@ -8,8 +8,12 @@ import path from 'node:path';
 import { mengandungTerlarang } from './saringan.js';
 import { cariRuangan, rapikanPath } from './ruangan.js';
 
-const STATUS_DIKENAL = new Set(['berjalan', 'antri', 'menunggu_izin', 'dikerjakan_lutfi', 'selesai', 'setengah', 'gagal', 'batal', 'berhenti']);
+// belum_pasti (27 Nov 2026): kiriman WA yang kemungkinan sudah terkirim tapi tidak terlihat pasti oleh Jembatan WA.
+const STATUS_DIKENAL = new Set(['berjalan', 'antri', 'menunggu_izin', 'dikerjakan_lutfi', 'selesai', 'setengah', 'gagal', 'batal', 'berhenti', 'belum_pasti']);
+// Keadaan chat yang sedang ditangani Mandor (papan.percakapan). Keadaan lain dibuang.
+const KEADAAN_CHAT = new Set(['dipikirkan', 'menulis_balasan', 'antre', 'mengetik', 'dicoba_lagi', 'menunggu_lutfi', 'dijeda', 'menunggu_jam_kerja']);
 const teks = (v, n) => (typeof v === 'string' ? v.replace(/[\u0000-\u001f\u007f]+/g, ' ').replace(/\s+/g, ' ').trim().slice(0, n) : '');
+const angka = (v) => (Number.isFinite(v) ? v : null);
 
 // Folder worktree tiap project ditambahkan ke ruangan yang sama dengan folder project-nya (kecocokan terpanjang menang).
 function pasangFolderWorktree(config, papan) {
@@ -25,22 +29,37 @@ function pasangFolderWorktree(config, papan) {
 }
 
 export function ringkasPapan(config, papan) {
-  if (!papan || typeof papan !== 'object') return { ada: false, tugas: [], riset: [] };
+  if (!papan || typeof papan !== 'object') return { ada: false, tugas: [], riset: [], percakapan: [], jeda: { aktif: false } };
   pasangFolderWorktree(config, papan);
   const tugas = [];
   for (const t of Array.isArray(papan.tugas) ? papan.tugas : []) {
     if (!t || typeof t !== 'object' || !STATUS_DIKENAL.has(t.status)) continue;
-    if (mengandungTerlarang(t.folder, t.judul, t.proyek)) continue; // saringan wajib
+    if (mengandungTerlarang(t.folder, t.judul, t.proyek, t.keterangan, t.pelaksana, t.peminta)) continue; // saringan wajib
     const ruang = t.folder ? cariRuangan(config, t.folder) : { id: config.ruanganLain.id, nama: t.proyek || config.ruanganLain.nama };
     tugas.push({
       id: teks(t.id, 12), proyek: teks(t.proyek, 60), ruangan: ruang.id, namaRuangan: ruang.nama, judul: teks(t.judul, 100),
       peminta: teks(t.peminta, 80), status: t.status, sejak: Date.parse(t.sejak) || null, selesai: Date.parse(t.selesai_pada) || null,
       urutan: Number.isFinite(t.urutan) ? t.urutan : null, kode: teks(t.kode, 8),
+      // tambahan 27 Nov 2026: siapa mengerjakan, jenis pekerjaan, alasan singkat, dicoba ulang ke-n, dijeda
+      pelaksana: teks(t.pelaksana, 60), jenis: teks(t.jenis, 20), keterangan: teks(t.keterangan, 140),
+      dicobaUlang: angka(t.dicoba_ulang), dijeda: t.dijeda === true, model: teks(t.model, 30),
     });
   }
   const riset = (Array.isArray(papan.riset) ? papan.riset : []).filter((r) => r && !mengandungTerlarang(r.permintaan))
-    .map((r) => ({ id: teks(r.id, 12), untuk: teks(r.untuk, 60), permintaan: teks(r.permintaan, 80), status: r.status === 'antri' ? 'antri' : 'berjalan', sejak: Date.parse(r.sejak) || null }));
-  return { ada: true, waktu: Date.parse(papan.waktu) || Date.now(), tugas, riset };
+    .map((r) => ({ id: teks(r.id, 12), untuk: teks(r.untuk, 60), permintaan: teks(r.permintaan, 80), status: r.status === 'antri' ? 'antri' : 'berjalan', sejak: Date.parse(r.sejak) || null, dijeda: r.dijeda === true }));
+  // Chat WA yang sedang ditangani Mandor (hanya potongan pendek isi pesan; disaring juga).
+  const percakapan = (Array.isArray(papan.percakapan) ? papan.percakapan : [])
+    .filter((c) => c && typeof c === 'object' && KEADAAN_CHAT.has(c.keadaan) && !mengandungTerlarang(c))
+    .slice(0, 30)
+    .map((c) => ({
+      siapa: teks(c.siapa, 50) || 'tidak diketahui', grup: teks(c.grup, 50), keadaan: c.keadaan, keterangan: teks(c.keterangan, 120),
+      urutan: angka(c.urutan), kode: teks(c.kode, 8), model: teks(c.model, 30), potongan: teks(c.potongan, 70),
+      jumlahPesan: angka(c.jumlah_pesan), sejak: Date.parse(c.sejak) || null, keadaanSejak: Date.parse(c.keadaan_sejak) || null,
+      lanjutSekitar: Date.parse(c.lanjut_sekitar) || null, cobaLagi: Date.parse(c.coba_lagi) || null,
+    }));
+  const j = papan.jeda && typeof papan.jeda === 'object' ? papan.jeda : {};
+  const jeda = { aktif: j.aktif === true, sejak: Date.parse(j.sejak) || null, perkiraanPulih: Date.parse(j.perkiraan_pulih) || null, perkiraanTeks: teks(j.perkiraan_teks, 40) };
+  return { ada: true, waktu: Date.parse(papan.waktu) || Date.now(), tugas, riset, percakapan, jeda };
 }
 
 // Pantau berkas papan; panggil `padaUbah(ringkasan)` setiap isinya berubah. Tidak pernah melempar galat.
