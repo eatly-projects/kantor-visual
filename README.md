@@ -263,6 +263,9 @@ Website untuk Pak Martin, Lutfi, dan Keisha: papan tugas realtime dari HP/laptop
 - `server/kirim-supabase.js` (`npm run kirim-supabase`): memantau `asisten/data/papan.json`, menyaring isinya
   (`server/papan-web.js` + `server/privasi.js`: tanpa isi chat, tanpa folder/kode/model, kredensial dan nomor HP
   disamarkan), lalu mengirim ke tabel `kantor_visual.papan` (setelah tenang 2 detik + detak tiap 1 menit).
+- Akses database lewat fungsi `public.kv_*` (`supabase/kantor_visual_rpc.sql`, hanya `service_role`) yang dipanggil
+  `server/supabase-rest.js` di `/rest/v1/rpc/kv_*`, karena schema `kantor_visual` tidak bisa dibuka di "Exposed
+  schemas". Realtime browser tetap langsung ke `kantor_visual.papan` (tidak butuh Exposed schemas).
   `-- --lihat` mencetak isi yang akan dikirim tanpa mengirim.
 - `api/` (fungsi Vercel): `masuk`, `sesi`, `keluar`, `papan`. Akun di `kantor_visual.akun` (hash scrypt, bukan
   Supabase Auth), cookie sesi httpOnly, batas 5 percobaan salah per 15 menit. Kalau `KV_SUPABASE_JWT_SECRET` diisi,
@@ -275,7 +278,10 @@ Website untuk Pak Martin, Lutfi, dan Keisha: papan tugas realtime dari HP/laptop
   status per project, daftar tugas).
 - Pratinjau lokal (tanpa Supabase/Vercel/akun): `npm run pratinjau:web` lalu buka http://localhost:5196. Datanya
   langsung dari `asisten/data/papan.json`, disaring sama seperti versi online. Berhenti: Ctrl+C.
-- `skrip/akun.js` (`npm run akun`): mengatur akun; kata sandi diketik Lutfi sendiri, tersembunyi.
+- `skrip/akun.js` (`npm run akun`): mengatur akun; kata sandi diketik Lutfi sendiri (tersembunyi) atau dibuatkan
+  acak dan tampil sekali (`buat-semua`). Hanya jalan di terminal interaktif.
+- `skrip/salin-env.js` (`npm run salin-env -- --vercel`): menyalin kunci Supabase kantor dari boomboo-operations ke
+  `.env` (+ `.env.vercel` untuk ditempel ke Vercel); layar hanya menampilkan nama variabel, project dicek dulu.
 - Ruangan menyala mengikuti daftar project Mandor (`papan.proyek`): project aktif = lampu menyala + tim standby,
   ada tugas berjalan / sesi Claude = tim bekerja, tidak aktif = gelap. Mandor lama tanpa daftar itu = perilaku lama.
 - Uji: `npm run uji` (penyaring, waktu WIB, tampilan, hash, cookie, token, alur masuk dengan Supabase palsu) dan

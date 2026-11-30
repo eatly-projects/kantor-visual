@@ -3,77 +3,66 @@
 Hasil akhirnya: Pak Martin, Lutfi, dan Keisha bisa membuka papan tugas dari HP/laptop mana pun, papan berubah sendiri,
 dan kalau PC kantor mati website tetap terbuka dengan tanda "Kantor sedang mati sejak …".
 
-Ikuti langkah ini berurutan. Semua langkah dilakukan Lutfi sendiri.
+Semua langkah dilakukan Lutfi sendiri, berurutan. Berkas `supabase/kantor_visual.sql` **sudah dijalankan** (30 Nov),
+jadi mulai dari langkah 1 di bawah. Pengaturan "Exposed schemas" **tidak perlu** lagi.
 
-## 1. Jalankan SQL di Supabase kantor
-
-1. Buka https://supabase.com/dashboard, pilih project Supabase **kantor** (yang dipakai POS, Marketing Dashboard, dll.).
-2. Klik **SQL Editor** di menu kiri, lalu **New query**.
-3. Buka berkas `supabase/kantor_visual.sql` (di folder kantor-visual) dengan Notepad, salin semua isinya, tempel ke SQL
-   Editor.
-4. Klik **Run**.
-
-Tanda berhasil: muncul tulisan **Success. No rows returned**. Berkas ini hanya membuat schema baru `kantor_visual`;
-tabel aplikasi lain tidak disentuh. Aman dijalankan ulang.
-
-## 2. Buka schema `kantor_visual` untuk API
-
-1. Klik **Project Settings** (ikon roda gigi) lalu **Data API**.
-2. Di kotak **Exposed schemas**, tambahkan `kantor_visual` (jangan hapus yang sudah ada).
-3. Klik **Save**.
-
-Tanda berhasil: `kantor_visual` ikut tampil di daftar Exposed schemas.
-
-## 3. Catat 4 nilai dari Supabase
-
-Masih di **Project Settings**:
-1. **Data API** → salin **Project URL** (contoh `https://abcd.supabase.co`).
-2. **API Keys** → salin kunci **anon / publishable** (kunci publik).
-3. **API Keys** → salin kunci **service_role / secret** (kunci rahasia, jangan dibagikan).
-4. **JWT Keys** → tab **Legacy JWT Secret** → salin **JWT Secret**.
-   Kalau tab itu tidak ada, lewati: website tetap jalan, papan diperbarui tiap 3 detik (bukan seketika).
-
-Simpan sementara di tempat aman milik Lutfi (jangan di chat bot).
-
-## 4. Isi berkas `.env` di PC kantor
-
-1. Buka folder `C:\projects\kantor-digital\kantor-visual`.
-2. Salin berkas `.env.example`, ganti namanya menjadi `.env`.
-3. Buka `.env` dengan Notepad, isi dua baris ini dengan nilai dari langkah 3:
-   - `KV_SUPABASE_URL=` → Project URL
-   - `KV_SUPABASE_SERVICE_KEY=` → kunci service_role / secret
-4. Simpan.
-
-Berkas `.env` tidak ikut ke git (sudah diatur).
-
-## 5. Pasang paket baru
-
-Buka **PowerShell**, ketik:
+Perintah diketik di jendela **PowerShell** (bukan Git Bash), di folder kantor-visual:
 
 ```
 cd C:\projects\kantor-digital\kantor-visual
-npm install
 ```
 
-Tanda berhasil: muncul `added … packages` tanpa tulisan `ERR!`.
+## 1. Jalankan `kantor_visual_rpc.sql` di Supabase kantor
 
-## 6. Atur kata sandi 4 akun
+1. Buka https://supabase.com/dashboard, pilih project Supabase **kantor**, klik **SQL Editor**, lalu **New query**.
+2. Buka berkas `supabase\kantor_visual_rpc.sql` dengan Notepad, salin semua isinya, tempel ke SQL Editor.
+3. Klik **Run**.
 
-Masih di PowerShell yang sama, ketik satu per satu, lalu ketik kata sandinya (layar tidak menampilkan apa pun saat
-mengetik, itu normal) dua kali:
+Tanda berhasil: muncul **Success. No rows returned**. Berkas ini hanya menambah fungsi `kv_…` yang hanya bisa dipakai
+kunci rahasia; tabel aplikasi lain tidak disentuh. Aman dijalankan ulang.
+
+## 2. Salin kunci Supabase dari boomboo-operations
 
 ```
-npm run akun -- ganti-sandi martin@boomboo.id
-npm run akun -- ganti-sandi lutfi@boomboo.id
-npm run akun -- ganti-sandi keisha@cantik.banget
-npm run akun -- ganti-sandi sementara@boomboo.id
+npm run salin-env -- --vercel
 ```
 
-Saran kata sandi kuat: minimal 10 huruf, gabungan 3-4 kata acak dengan tanda hubung, berbeda untuk tiap orang.
+Program ini mengambil kunci Supabase kantor dari `C:\projects\boomboo-operations`, lalu menulis berkas `.env` dan
+`.env.vercel` di folder kantor-visual. Layar hanya menampilkan **nama** variabel, tidak pernah isinya.
 
-Tanda berhasil: ketik `npm run akun -- daftar`, keempat akun bertuliskan **kata sandi sudah diatur**.
+Tanda berhasil: baris `ditemukan` untuk `KV_SUPABASE_URL` dan `KV_SUPABASE_SERVICE_KEY`, lalu
+`Ditulis: …\.env` dan `Ditulis: …\.env.vercel`.
+- `KV_SUPABASE_ANON_KEY` atau `KV_SUPABASE_JWT_SECRET` **TIDAK ditemukan**: tidak apa-apa. Website tetap jalan, hanya
+  papannya diperbarui tiap 3 detik (bukan seketika).
+- Muncul **DITOLAK**: tidak ada berkas yang ditulis. Kirim tulisan di layar itu ke Kimpul (isinya tidak memuat kunci).
 
-## 7. Nyalakan pengirim papan di PC kantor
+## 3. Atur kata sandi keempat akun
+
+```
+npm run akun -- buat-semua
+```
+
+Untuk tiap akun (Pak Martin, Lutfi, Keisha, akun tes), pilih salah satu:
+- ketik kata sandinya, Enter, lalu ketik sekali lagi (layar tidak menampilkan apa pun saat mengetik, itu normal); atau
+- langsung tekan **Enter** tanpa mengetik: program membuatkan kata sandi acak dan menampilkannya **sekali**. Catat,
+  lalu tekan Enter lagi.
+
+Tanda berhasil: `Selesai: 4 akun diatur.` Cek dengan `npm run akun -- daftar`: keempatnya bertuliskan
+**kata sandi sudah diatur**. Berikan kata sandi ke orangnya lewat jalur pribadi, bukan lewat bot Kimpul.
+
+## 4. Import ke Vercel dan tempel `.env.vercel`
+
+1. Buka https://vercel.com/new, pilih repo **kantor-visual**, klik **Import**.
+2. Framework terdeteksi **Vite**; Build Command dan Output Directory biarkan apa adanya (sudah diatur `vercel.json`).
+3. Buka bagian **Environment Variables**. Buka berkas `.env.vercel` (folder kantor-visual) dengan Notepad, salin semua
+   isinya, lalu tempel ke kotak **Key** yang pertama. Vercel otomatis memecahnya menjadi baris-baris `KV_SUPABASE_…`.
+
+## 5. Deploy
+
+1. Klik **Deploy**, tunggu sampai muncul **Congratulations**.
+2. Setelah berhasil, **hapus berkas `.env.vercel`** (isinya sudah tersimpan di Vercel). Berkas `.env` dibiarkan.
+
+## Setelah itu: nyalakan pengirim papan di PC kantor
 
 ```
 npm run kirim-supabase
@@ -82,23 +71,12 @@ npm run kirim-supabase
 Tanda berhasil: dalam beberapa detik muncul `papan terkirim (… tugas)`. Biarkan jendela ini terbuka (nanti Kimpul
 memasangnya ke Satpam supaya menyala sendiri saat PC hidup).
 
-## 8. Hubungkan ke Vercel
-
-1. Buka https://vercel.com/new, pilih repo **kantor-visual**, klik **Import**.
-2. Framework terdeteksi **Vite**; biarkan Build Command dan Output Directory sesuai `vercel.json`.
-3. Buka **Environment Variables**, isi 4 baris:
-   - `KV_SUPABASE_URL` → Project URL
-   - `KV_SUPABASE_SERVICE_KEY` → kunci service_role / secret
-   - `KV_SUPABASE_ANON_KEY` → kunci anon / publishable
-   - `KV_SUPABASE_JWT_SECRET` → JWT Secret (kosongkan kalau tidak ada di langkah 3)
-4. Klik **Deploy**.
-
-## 9. Tanda semuanya berhasil
+## Tanda semuanya berhasil
 
 1. Buka alamat dari Vercel (contoh `https://kantor-visual.vercel.app`): muncul halaman **Masuk**.
 2. Masuk dengan `lutfi@boomboo.id`: muncul kotak hijau **Kantor menyala** dan daftar tugas.
 3. Biarkan terbuka, lalu buat perubahan kecil di papan (misalnya kirim tugas lewat Kimpul): kartu baru muncul sendiri
-   tanpa memuat ulang.
+   tanpa memuat ulang (atau paling lambat 3 detik kalau tanpa JWT secret).
 4. Buka juga dari HP: tampil kartu tugas dan status per project; tombol **Tampilkan adegan kantor** membuka gambar
    kantornya.
 5. Tutup jendela `npm run kirim-supabase`, tunggu 3-4 menit: website menampilkan kotak merah **Kantor sedang mati

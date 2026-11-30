@@ -14,6 +14,7 @@
     "build:web": "vite build --mode web",
     "kirim-supabase": "node --no-warnings server/kirim-supabase.js",
     "akun": "node --no-warnings skrip/akun.js",
+    "salin-env": "node --no-warnings skrip/salin-env.js",
     "uji": "node --test uji/*.test.js",
     "cek:web": "node skrip/cek-web.js",
     "pratinjau:web": "vite build --mode web && node skrip/pratinjau-web.js"

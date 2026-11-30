@@ -110,9 +110,9 @@ begin
   end if;
 end $$;
 
--- ---------- 7. Langkah setelah ini (di dasbor Supabase, bukan SQL) ----------
--- Project Settings -> Data API -> Exposed schemas: tambahkan "kantor_visual" lalu Save.
--- (Lihat docs/PASANG.md untuk langkah lengkap.)
+-- ---------- 7. Langkah setelah ini ----------
+-- Jalankan supabase/kantor_visual_rpc.sql (fungsi public.kv_*): schema kantor_visual TIDAK perlu dibuka di
+-- "Exposed schemas". (Lihat docs/PASANG.md untuk langkah lengkap.)
 
 -- ---------- Cek cepat (boleh dijalankan untuk memastikan) ----------
 -- select email, nama, peran, aktif, hash_sandi is not null as sandi_sudah_diatur from kantor_visual.akun;

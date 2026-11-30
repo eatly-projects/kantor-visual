@@ -1,6 +1,6 @@
 // PENGIRIM PAPAN ONLINE: memantau papan tugas Asisten (<folderAsisten>/data/papan.json) lalu mengirim isinya
-// (sudah disaring, tanpa isi chat) ke Supabase kantor, tabel kantor_visual.papan. Website Kantor Visual di Vercel
-// membaca tabel itu secara realtime.
+// (sudah disaring, tanpa isi chat) ke Supabase kantor, tabel kantor_visual.papan, lewat fungsi public.kv_papan_simpan /
+// kv_papan_detak (supabase/kantor_visual_rpc.sql). Website Kantor Visual di Vercel membaca tabel itu secara realtime.
 //
 //   - isi berubah  -> dikirim setelah tenang 2 detik (debounce)
 //   - setiap 1 menit -> "detak" (tanda PC masih menyala); website menampilkan "kantor sedang mati" kalau detak berhenti
@@ -17,7 +17,7 @@ import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { muatConfig } from './ruangan.js';
 import { papanUntukWeb } from './papan-web.js';
-import { bacaEnvBerkas, kunciSupabase, minta } from './supabase-rest.js';
+import { bacaEnvBerkas, kunciSupabase, simpanPapan, detakPapan } from './supabase-rest.js';
 
 const akar = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
 const BERKAS_ENV = path.join(akar, '.env');
@@ -96,13 +96,12 @@ async function kirimSekarang() {
   const kini = new Date().toISOString();
   try {
     if (kirimIsi) {
-      const baris = {
-        id: 'utama', isi: isiTerakhir, diperbarui, detak: kini,
+      await simpanPapan(k, {
+        isi: isiTerakhir, diperbarui, detak: kini,
         waktu_papan: isiTerakhir.waktu ? new Date(isiTerakhir.waktu).toISOString() : null,
-      };
-      await minta(k, 'papan?on_conflict=id', { method: 'POST', headers: { Prefer: 'resolution=merge-duplicates,return=minimal' }, body: baris });
-    } else {
-      await minta(k, 'papan?id=eq.utama', { method: 'PATCH', headers: { Prefer: 'return=minimal' }, body: { detak: kini } });
+      });
+    } else if ((await detakPapan(k, kini)) === false) {
+      perluIsi = Boolean(isiTerakhir); // baris papan belum ada di Supabase: kirim isinya sekalian
     }
     if (gagalBeruntun) log(`tersambung lagi setelah ${gagalBeruntun} kali gagal.`);
     else if (kirimIsi) log(`papan terkirim (${isiTerakhir.tugas.length} tugas).`);

@@ -57,3 +57,16 @@ export function periksaSandi(sandi, email = '') {
   if (/^(.)\1+$/.test(s)) return 'Kata sandi jangan satu huruf yang diulang-ulang.';
   return '';
 }
+
+// Kata sandi acak kuat untuk "npm run akun -- buat-semua" (kalau Lutfi menekan Enter kosong).
+// 4 kelompok x 4 huruf kecil/angka tanpa huruf yang mirip (0/o, 1/l/i): mudah diketik di HP, ±79 bit acak.
+const HURUF_ACAK = 'abcdefghjkmnpqrstuvwxyz23456789';
+export function sandiAcak(kelompok = 4, panjang = 4) {
+  const bagian = [];
+  for (let i = 0; i < kelompok; i++) {
+    let s = '';
+    for (let j = 0; j < panjang; j++) s += HURUF_ACAK[crypto.randomInt(HURUF_ACAK.length)];
+    bagian.push(s);
+  }
+  return bagian.join('-');
+}

@@ -9,7 +9,7 @@
 //                             website mengambil papan lewat /api/papan tiap 3 detik.
 
 import crypto from 'node:crypto';
-import { kunciSupabase, minta } from '../server/supabase-rest.js';
+import { kunciSupabase, ambilAkun as ambilAkunDb } from '../server/supabase-rest.js';
 import { sidikHash } from '../server/sandi.js';
 
 export const NAMA_COOKIE = 'kv_sesi';
@@ -72,11 +72,7 @@ export function buatTokenRealtime(env, akun, kini = Date.now()) {
   return { url: env.url, anon: env.anon, token, kedaluwarsa: exp * 1000 };
 }
 
-export async function ambilAkun(env, email) {
-  const e = encodeURIComponent(String(email || '').trim().toLowerCase());
-  const baris = await minta(env, `akun?select=id,email,nama,peran,hash_sandi,aktif&email=eq.${e}&limit=1`);
-  return Array.isArray(baris) && baris[0] ? baris[0] : null;
-}
+export const ambilAkun = (env, email) => ambilAkunDb(env, email);
 
 // Akun dari cookie sesi, dicek ulang ke database (akun dinonaktifkan / sandi diganti = sesi berhenti).
 // Hasil: { akun } | { alasan: 'belum_masuk' | 'tidak_aktif' }
