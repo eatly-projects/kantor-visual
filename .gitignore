@@ -4,4 +4,6 @@ data/
 bukti/
 .env
 .env.*
+!.env.example
 *.local
+.vercel/

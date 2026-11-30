@@ -23,7 +23,7 @@ const WARNA = {
 
 // Label status satu tugas: { teks, warna, warnaTeks }
 export function labelTugas(t) {
-  const w = (nama, teks) => ({ teks, warna: WARNA[nama][0], warnaTeks: WARNA[nama][1] });
+  const w = (nama, teks) => ({ teks, nama, warna: WARNA[nama][0], warnaTeks: WARNA[nama][1] });
   if (t.status === 'berjalan' && t.dicobaUlang) return w('oranye', `Dicoba ulang ke-${t.dicobaUlang}`);
   if (t.status === 'antri' && t.dijeda) return w('ungu', 'Dijeda');
   return {
@@ -38,6 +38,34 @@ export function labelTugas(t) {
     batal: () => w('redup', 'Dibatalkan'),
     berhenti: () => w('redup', 'Berhenti'),
   }[t.status]?.() || w('abu', String(t.status || 'tidak diketahui'));
+}
+
+// Status tiap ruangan dari daftar project Mandor (papan.proyek, gelombang 2 30 Nov 2026).
+// Lutfi: "kalau aktif ya berarti aktif semuanya".
+//   aktif  -> lampu menyala + tim duduk standby
+//   sibuk  -> ada tugas berjalan (sedang_bekerja / tugas_berjalan / tugas berstatus berjalan) -> tim bekerja
+// Hasil: Map idRuangan -> { aktif, sibuk, keterangan: [judul tugas], proyek: [nama] }, atau null kalau Mandor versi lama
+// belum menulis daftar project (tampilan memakai perilaku lama: menyala karena sesi Claude / tugas terbuka).
+export function statusRuangan(papan) {
+  if (!papan || !Array.isArray(papan.proyek)) return null;
+  const per = new Map();
+  for (const p of papan.proyek) {
+    if (!p || !p.ruangan) continue;
+    const x = per.get(p.ruangan) || { aktif: false, sibuk: false, keterangan: [], proyek: [] };
+    x.aktif = x.aktif || p.aktif === true;
+    x.sibuk = x.sibuk || p.sedangBekerja === true;
+    if (p.tugasBerjalan) x.keterangan.push(p.tugasBerjalan);
+    if (p.nama) x.proyek.push(p.nama);
+    per.set(p.ruangan, x);
+  }
+  for (const t of papan.tugas || []) {
+    if (t.status !== 'berjalan') continue;
+    const x = per.get(t.ruangan);
+    if (!x) continue;
+    x.sibuk = true;
+    if (t.judul && !x.keterangan.includes(t.judul)) x.keterangan.push(t.judul);
+  }
+  return per;
 }
 
 // Label keadaan satu chat yang sedang ditangani.

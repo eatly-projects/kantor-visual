@@ -182,7 +182,10 @@ export class HudScene extends Phaser.Scene {
       const sambung = toko.sambungan;
       const warnaTitik = sambung === 'tersambung' ? 0x4fd1a5 : sambung === 'putus' ? 0xff6b6b : 0xb9b6c6;
       const titik = this.add.graphics().fillStyle(warnaTitik, 1).fillCircle(pad + 4, y + 8, 4);
-      const kata = sambung === 'tersambung' ? 'Tersambung ke server kantor' : sambung === 'putus' ? 'Server kantor belum jalan (npm run server)' : 'Menyambung ke server kantor…';
+      const web = toko.mode === 'web';
+      const kata = web
+        ? (sambung === 'tersambung' ? 'Tersambung ke papan online' : sambung === 'putus' ? 'Kantor sedang mati atau sambungan terputus' : 'Menyambung ke papan online…')
+        : sambung === 'tersambung' ? 'Tersambung ke server kantor' : sambung === 'putus' ? 'Server kantor belum jalan (npm run server)' : 'Menyambung ke server kantor…';
       const tSambung = this.teks(pad + 14, y, kata, gaya(12, '#b9b6c6', { wordWrap: { width: lebar - pad * 2 - 14 } }));
       isi.push(titik, tSambung);
       y += Math.max(20, tSambung.height) + 8;
@@ -202,7 +205,10 @@ export class HudScene extends Phaser.Scene {
       // Kalau ada daftar tugas, bagian "Siapa sedang apa" dibatasi supaya daftar tugas tetap kelihatan.
       const batasSesi = adaTugas ? Math.round(maksTinggi * 0.45) : maksTinggi - 30;
       if (!ruang.length) {
-        const kosong = this.teks(pad, y, adaTugas ? 'Belum ada sesi Claude yang jalan.' : 'Semua ruangan sedang kosong. Untuk mencoba, ketik npm run simulasi di terminal.', gaya(13, '#e8e6ef', { wordWrap: { width: lebar - pad * 2 } }));
+        const kataKosong = toko.mode === 'web'
+          ? 'Ruangan yang menyala sedang dipakai project aktif. Daftar tugas ada di bawah.'
+          : adaTugas ? 'Belum ada sesi Claude yang jalan.' : 'Semua ruangan sedang kosong. Untuk mencoba, ketik npm run simulasi di terminal.';
+        const kosong = this.teks(pad, y, kataKosong, gaya(13, '#e8e6ef', { wordWrap: { width: lebar - pad * 2 } }));
         isi.push(kosong);
         y += kosong.height + 12;
       }

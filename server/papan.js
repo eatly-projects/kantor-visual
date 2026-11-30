@@ -28,8 +28,41 @@ function pasangFolderWorktree(config, papan) {
   }
 }
 
+// Tugas yang sedang berjalan di sebuah project (field gelombang 2 `tugas_berjalan`): teks, daftar teks/objek, atau angka.
+function teksTugasBerjalan(v) {
+  if (typeof v === 'string') return teks(v, 100);
+  if (Array.isArray(v)) return v.map((x) => (typeof x === 'string' ? x : x && typeof x === 'object' ? x.judul || x.nama || '' : '')).map((x) => teks(x, 100)).filter(Boolean).slice(0, 3).join('; ');
+  if (v && typeof v === 'object') return teks(v.judul || v.nama || '', 100);
+  return '';
+}
+function jumlahTugasBerjalan(v) {
+  if (Number.isFinite(v)) return Math.max(0, v);
+  if (Array.isArray(v)) return v.length;
+  if (typeof v === 'string') return v.trim() ? 1 : 0;
+  if (v && typeof v === 'object') return 1;
+  return 0;
+}
+
+// Status tiap project dari papan.proyek: { nama, aktif, sedang_bekerja, tugas_berjalan, folder } (Mandor gelombang 2).
+// null kalau Mandor versi lama belum menulis daftar project: tampilan memakai perilaku lama (menyala karena sesi/tugas).
+export function ringkasProyek(config, papan) {
+  if (!papan || !Array.isArray(papan.proyek) || !papan.proyek.some((p) => p && typeof p === 'object' && typeof p.aktif === 'boolean')) return null;
+  return papan.proyek
+    .filter((p) => p && typeof p === 'object' && !mengandungTerlarang(p.nama, p.folder, p.kode))
+    .map((p) => {
+      const ruang = p.folder ? cariRuangan(config, p.folder) : { id: config.ruanganLain.id, nama: config.ruanganLain.nama };
+      const jumlah = jumlahTugasBerjalan(p.tugas_berjalan);
+      const sb = p.sedang_bekerja;
+      return {
+        nama: teks(p.nama, 60) || ruang.nama, ruangan: ruang.id, namaRuangan: ruang.nama, aktif: p.aktif === true,
+        sedangBekerja: sb === true || (Number.isFinite(sb) && sb > 0) || jumlah > 0,
+        tugasBerjalan: teksTugasBerjalan(p.tugas_berjalan), jumlahBerjalan: jumlah,
+      };
+    });
+}
+
 export function ringkasPapan(config, papan) {
-  if (!papan || typeof papan !== 'object') return { ada: false, tugas: [], riset: [], percakapan: [], jeda: { aktif: false } };
+  if (!papan || typeof papan !== 'object') return { ada: false, tugas: [], riset: [], percakapan: [], jeda: { aktif: false }, proyek: null };
   pasangFolderWorktree(config, papan);
   const tugas = [];
   for (const t of Array.isArray(papan.tugas) ? papan.tugas : []) {
@@ -59,7 +92,7 @@ export function ringkasPapan(config, papan) {
     }));
   const j = papan.jeda && typeof papan.jeda === 'object' ? papan.jeda : {};
   const jeda = { aktif: j.aktif === true, sejak: Date.parse(j.sejak) || null, perkiraanPulih: Date.parse(j.perkiraan_pulih) || null, perkiraanTeks: teks(j.perkiraan_teks, 40) };
-  return { ada: true, waktu: Date.parse(papan.waktu) || Date.now(), tugas, riset, percakapan, jeda };
+  return { ada: true, waktu: Date.parse(papan.waktu) || Date.now(), tugas, riset, percakapan, jeda, proyek: ringkasProyek(config, papan) };
 }
 
 // Pantau berkas papan; panggil `padaUbah(ringkasan)` setiap isinya berubah. Tidak pernah melempar galat.

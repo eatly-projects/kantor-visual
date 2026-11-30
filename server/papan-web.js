@@ -1,0 +1,72 @@
+// Mengubah papan tugas Asisten (data/papan.json) menjadi isi yang BOLEH dikirim ke papan online (Supabase).
+// Aturan privasi (keputusan Lutfi 30 Nov 2026):
+//   - yang dikirim hanya isi papan: tugas, status, nama pelaksana/peminta, keterangan singkat, jeda, riset;
+//   - isi chat / daftar percakapan TIDAK dikirim sama sekali;
+//   - folder, kode tugas (T…/L…), dan nama model AI tidak dikirim (istilah teknis / ID mentah);
+//   - semua teks lewat penyaring kredensial + nomor HP + email (server/privasi.js);
+//   - project terlarang sudah dibuang oleh ringkasPapan (server/saringan.js).
+
+import { ringkasPapan } from './papan.js';
+import { saringPrivasi } from './privasi.js';
+import { mengandungTerlarang } from './saringan.js';
+
+const MAKS_TUGAS = 150;
+const MAKS_RISET = 30;
+
+const bersih = (v, n) => {
+  const t = saringPrivasi(typeof v === 'string' ? v : '').replace(/\s+/g, ' ').trim();
+  return t.length > n ? `${t.slice(0, n - 1)}…` : t;
+};
+// Kode izin untuk Lutfi ("bales \"izin L44\"") tidak berguna bagi penonton website dan termasuk ID mentah.
+const tanpaKodeIzin = (t) => String(t || '').replace(/\s*\(\s*bal\w*\s+"?izin\s+L\d+"?\s*\)/gi, '').replace(/\s*\(\s*L\d+\s*\)/g, '');
+const angkaAtauNull = (v) => (Number.isFinite(v) ? v : null);
+
+export function papanUntukWeb(config, papanMentah) {
+  const r = ringkasPapan(config, papanMentah);
+  const tugas = r.tugas.slice(0, MAKS_TUGAS).map((t) => ({
+    proyek: bersih(t.proyek, 60),
+    ruangan: bersih(t.ruangan, 40),
+    namaRuangan: bersih(t.namaRuangan, 60),
+    judul: bersih(t.judul, 100),
+    peminta: bersih(t.peminta, 60),
+    pelaksana: bersih(t.pelaksana, 60),
+    jenis: bersih(t.jenis, 20),
+    keterangan: bersih(tanpaKodeIzin(t.keterangan), 140),
+    status: t.status,
+    sejak: angkaAtauNull(t.sejak),
+    selesai: angkaAtauNull(t.selesai),
+    urutan: angkaAtauNull(t.urutan),
+    dicobaUlang: angkaAtauNull(t.dicobaUlang),
+    dijeda: t.dijeda === true,
+  }));
+  const riset = r.riset.slice(0, MAKS_RISET).map((x) => ({
+    untuk: bersih(x.untuk, 60),
+    permintaan: bersih(x.permintaan, 80),
+    status: x.status,
+    sejak: angkaAtauNull(x.sejak),
+    dijeda: x.dijeda === true,
+  }));
+  const ruangan = [...config.ruangan, config.ruanganLain]
+    .filter((x) => x && !mengandungTerlarang(x.nama, x.id))
+    .map((x) => ({ id: bersih(x.id, 40), nama: bersih(x.nama, 60) }));
+  // status per project (null = Mandor versi lama, tampilan memakai perilaku lama)
+  const proyek = Array.isArray(r.proyek) ? r.proyek.slice(0, 60).map((p) => ({
+    nama: bersih(p.nama, 60), ruangan: bersih(p.ruangan, 40), namaRuangan: bersih(p.namaRuangan, 60),
+    aktif: p.aktif === true, sedangBekerja: p.sedangBekerja === true,
+    tugasBerjalan: bersih(p.tugasBerjalan, 100), jumlahBerjalan: angkaAtauNull(p.jumlahBerjalan) ?? 0,
+  })) : null;
+  return {
+    versi: 1,
+    proyek,
+    ada: r.ada,
+    waktu: angkaAtauNull(r.waktu),
+    tugas,
+    riset,
+    jeda: {
+      aktif: r.jeda?.aktif === true,
+      sejak: angkaAtauNull(r.jeda?.sejak),
+      perkiraanPulih: angkaAtauNull(r.jeda?.perkiraanPulih),
+    },
+    ruangan,
+  };
+}

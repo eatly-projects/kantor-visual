@@ -3,6 +3,7 @@
 const pendengar = new Set();
 
 export const toko = {
+  mode: 'lokal', // 'lokal' (server kantor di laptop, port 4195) | 'web' (website online, data dari papan online)
   sesi: new Map(), // id -> { id, ruangan, namaRuangan, status, alat, ... }
   sambungan: 'menyambung', // 'menyambung' | 'tersambung' | 'putus'
   kabarAsisten: null, // kabar terakhir dari program asisten { aksi, ruangan, namaRuangan, ringkas, waktu }
@@ -17,6 +18,20 @@ function kabari(perubahan) {
   for (const fn of pendengar) {
     try { fn(perubahan); } catch (err) { console.error('[toko] pendengar gagal', err); }
   }
+}
+
+// Mode web: papan datang dari website online (src/web/), bukan dari WebSocket server kantor.
+export function pakaiModeWeb() {
+  toko.mode = 'web';
+}
+export function setelPapanWeb(papan) {
+  toko.papan = papan && typeof papan === 'object' ? papan : { ada: false, tugas: [], riset: [] };
+  kabari({ jenis: 'papan' });
+}
+export function setelSambunganWeb(keadaan) {
+  if (toko.sambungan === keadaan) return;
+  toko.sambungan = keadaan;
+  kabari({ jenis: 'sambungan' });
 }
 
 export function sambungkan() {

@@ -9,7 +9,7 @@ import { Kamera } from '../lib/kamera.js';
 import { toko } from '../lib/toko.js';
 import { GelembungBicara } from '../lib/gelembungBicara.js';
 import { kalimatKarakter, pilih } from '../lib/obrolan.js';
-import { tugasTerbuka } from '../lib/papan-tugas.js';
+import { tugasTerbuka, statusRuangan } from '../lib/papan-tugas.js';
 
 // benda yang bisa diklik untuk kalimat lucu: nama gambar -> kolam kalimat
 const BENDA_BICARA = {
@@ -173,6 +173,7 @@ export class KantorScene extends Phaser.Scene {
 
   // Ringkasan antrean Asisten (hanya angka) dari server kantor; diam-diam null kalau tidak ada.
   async ambilAntrean() {
+    if (toko.mode === 'web') return null; // website online: tidak ada server kantor di laptop penonton
     if (this.cacheAntrean && Date.now() - this.cacheAntrean.waktu < 10000) return this.cacheAntrean.data;
     try {
       const henti = new AbortController();
@@ -337,14 +338,22 @@ export class KantorScene extends Phaser.Scene {
     const sesiAsisten = sesi.filter((s) => s.ruangan === 'asisten');
     this.aturStatus(this.asisten, gabungStatus(sesiAsisten.map((s) => s.status)), () => this.titikAsisten.kursi, 'kursi');
 
+    // Daftar project dari Mandor (gelombang 2): project aktif = tim hadir standby, ada tugas berjalan = tim bekerja.
+    // null (Mandor versi lama) = perilaku lama: tim hadir hanya kalau ada sesi Claude.
+    const perProyek = statusRuangan(toko.papan);
     const urutRuang = [...this.daerah.values()].filter((d) => d.jenis === 'proyek').map((d) => d.id);
     for (const [i, id] of urutRuang.entries()) {
       const diRuang = sesi.filter((s) => s.ruangan === id);
+      const p = perProyek ? perProyek.get(id) : null;
+      const hadir = diRuang.length > 0 || Boolean(p && (p.aktif || p.sibuk));
       let t = this.tim.get(id);
-      if (diRuang.length && (!t || !t.aktif)) t = this.timMasuk(id, i);
-      if (!diRuang.length && t && t.aktif) { this.timKeluar(id); continue; }
+      if (hadir && (!t || !t.aktif)) t = this.timMasuk(id, i);
+      if (!hadir && t && t.aktif) { this.timKeluar(id); continue; }
       if (!t || !t.aktif) continue;
-      this.tugaskan(t, diRuang);
+      // tanpa sesi Claude tapi ada tugas berjalan: tim tetap terlihat bekerja (Manajer Proyek + Programmer)
+      const kerja = diRuang.length ? diRuang
+        : p && p.sibuk ? [{ id: `papan-${id}`, peran: 'pm', status: 'thinking', subagen: [{ id: 'kerja', peran: 'engineer', status: 'typing' }] }] : [];
+      this.tugaskan(t, kerja);
     }
     this.aturRuangTugas();
   }
@@ -364,15 +373,19 @@ export class KantorScene extends Phaser.Scene {
 
   aturRuangTugas() {
     const per = this.tugasPerRuang();
+    const perProyek = statusRuangan(toko.papan);
     this.lencana ??= new Map();
     for (const d of this.daerah.values()) {
       if (d.jenis !== 'proyek') continue;
       const tim = this.tim.get(d.id);
       const info = per.get(d.id);
-      const nyala = Boolean(tim && tim.aktif) || Boolean(info);
+      const p = perProyek ? perProyek.get(d.id) : null;
+      // dengan daftar project: menyala = tim hadir (project aktif / tugas berjalan / sesi Claude); project tidak aktif gelap
+      const nyala = Boolean(tim && tim.aktif) || (!perProyek && Boolean(info));
       if (this.nyalaRuang?.get(d.id) !== nyala) this.nyalakanRuang(d.id, nyala);
       let b = this.lencana.get(d.id);
-      if (!info) { if (b) b.setVisible(false); continue; }
+      const adaKet = Boolean(p && p.sibuk && p.keterangan.length);
+      if (!info && !adaKet) { if (b) b.setVisible(false); continue; }
       if (!b) {
         b = this.add.text(0, 0, '', {
           fontFamily: 'system-ui, Segoe UI, sans-serif', fontSize: '12px', color: '#1a1405', backgroundColor: '#e8c987',
@@ -380,7 +393,10 @@ export class KantorScene extends Phaser.Scene {
         }).setOrigin(0.5, 1).setDepth(9501);
         this.lencana.set(d.id, b);
       }
-      b.setText(`${info.izin ? '! nunggu izin · ' : ''}${info.jumlah} tugas`).setBackgroundColor(info.izin ? '#ffd166' : '#e8c987').setVisible(true);
+      const sedang = p && p.keterangan.length ? ` · sedang: ${p.keterangan[0].length > 28 ? `${p.keterangan[0].slice(0, 27)}…` : p.keterangan[0]}` : '';
+      const izin = Boolean(info && info.izin);
+      const isi = info ? `${izin ? '! nunggu izin · ' : ''}${info.jumlah} tugas${sedang}` : sedang.replace(/^ · s/, 'S');
+      b.setText(isi).setBackgroundColor(izin ? '#ffd166' : '#e8c987').setVisible(true);
     }
   }
 
@@ -424,8 +440,8 @@ export class KantorScene extends Phaser.Scene {
       k.pergi = true;
       this.berjalanKe(k, { jenis: 'pintu', ...titik.pintu, posisi: 'berdiri' });
     }
-    // Tim pulang, tapi ruangan tetap menyala kalau masih ada tugas terbuka di papan Asisten.
-    this.nyalakanRuang(id, this.tugasPerRuang().has(id));
+    // Tim pulang. Tanpa daftar project (Mandor lama): ruangan tetap menyala kalau masih ada tugas terbuka.
+    this.nyalakanRuang(id, !statusRuangan(toko.papan) && this.tugasPerRuang().has(id));
   }
 
   nyalakanRuang(id, nyala) {
