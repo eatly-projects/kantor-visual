@@ -34,7 +34,9 @@ export class HudScene extends Phaser.Scene {
 
   create() {
     const simpan = bacaSimpan();
-    this.terbuka = simpan === null ? this.scale.width >= 760 : simpan;
+    // bawaan: papan samping terbuka di layar lebar; laci bawah (HP, tablet tegak) tertutup supaya kantornya terlihat
+    const sempitAwal = this.scale.width < 760 || this.scale.height > this.scale.width * 1.1;
+    this.terbuka = simpan === null ? !sempitAwal : simpan;
     this.lapis = this.add.container(0, 0);
     this.gambar();
     toko.dengar(() => this.jadwalkan());
@@ -141,10 +143,10 @@ export class HudScene extends Phaser.Scene {
   // ---------- papan "Siapa sedang apa" ----------
   gambarPapan({ sempit, lebar, W, H, bawahAlat }) {
     const x = sempit ? Math.round((W - lebar) / 2) : W - lebar - 12;
-    // HP/tablet tegak: papan boleh sampai 68% tinggi layar kalau ada daftar tugas / chat (supaya lebih dari satu baris terlihat)
+    // HP/tablet tegak: papan boleh sampai 60% tinggi layar kalau ada daftar tugas / chat (supaya lebih dari satu baris terlihat)
     const pp = toko.papan || {};
     const adaDaftar = (pp.tugas || []).length > 0 || (pp.riset || []).length > 0 || (pp.percakapan || []).length > 0 || Boolean(pp.jeda?.aktif);
-    const maksTinggi = sempit ? Math.round(H * (adaDaftar ? 0.68 : 0.5)) : H - 24;
+    const maksTinggi = sempit ? Math.round(H * (adaDaftar ? 0.6 : 0.5)) : H - 24;
     const c = this.add.container(x, 0);
     const isi = [];
     const pad = 14;
@@ -162,19 +164,41 @@ export class HudScene extends Phaser.Scene {
     })).sort((a, b) => (b.menunggu - a.menunggu) || (b.terakhir - a.terakhir));
     const jumlahMenunggu = ruang.filter((r) => r.menunggu).length;
 
-    // kepala papan (klik untuk lipat/buka)
-    const judul = this.teks(pad, 12, 'Siapa sedang apa', gaya(15, '#f3dfb0', { fontFamily: 'Georgia, "Times New Roman", serif' }));
-    const panah = this.teks(lebar - pad - 10, 12, this.terbuka ? '▾' : '▸', gaya(15, '#e8c987'));
+    // kepala papan (klik untuk lipat/buka; di layar sempit juga bisa ditarik ke atas/bawah seperti laci)
+    // Website online (mode web) tidak punya sesi Claude, jadi judul + ringkasannya diambil dari daftar tugas.
+    const web = toko.mode === 'web';
+    const judul = this.teks(pad, 12, web ? 'Papan tugas' : 'Siapa sedang apa', gaya(15, '#f3dfb0', { fontFamily: 'Georgia, "Times New Roman", serif' }));
+    const panah = this.teks(lebar - pad - 10, 12, sempit ? (this.terbuka ? '▾' : '▴') : (this.terbuka ? '▾' : '▸'), gaya(15, '#e8c987'));
     let ringkas = ruang.length ? `${ruang.length} ruangan aktif` : 'kosong';
     if (jumlahMenunggu) ringkas = `${jumlahMenunggu} menunggu izin · ${ringkas}`;
-    const teksRingkas = this.teks(0, 15, ringkas, gaya(12, jumlahMenunggu ? '#ffd166' : '#b9b6c6'));
+    if (web) {
+      const t = pp.tugas || [];
+      const n = (f) => t.filter(f).length;
+      const bagianRingkas = [
+        [n((x) => x.status === 'gagal' || x.status === 'belum_pasti'), 'gagal'],
+        [n((x) => x.status === 'menunggu_izin'), 'menunggu izin'],
+        [n((x) => x.status === 'berjalan' || x.status === 'dikerjakan_lutfi'), 'dikerjakan'],
+        [n((x) => x.status === 'antri'), 'menunggu'],
+      ].filter(([j]) => j).slice(0, 2).map(([j, k]) => `${j} ${k}`);
+      ringkas = bagianRingkas.join(' · ') || 'tidak ada yang terbuka';
+    }
+    const teksRingkas = this.teks(0, 15, ringkas, gaya(12, jumlahMenunggu || (web && /gagal|izin/.test(ringkas)) ? '#ffd166' : '#b9b6c6'));
     teksRingkas.setX(Math.max(judul.x + judul.width + 10, lebar - pad - 22 - teksRingkas.width));
     if (judul.x + judul.width + 10 > lebar - pad - 22 - teksRingkas.width) teksRingkas.setVisible(this.terbuka ? false : lebar > 300);
     isi.push(judul, panah, teksRingkas);
     let y = 42;
     const zonaKepala = this.add.zone(0, 0, lebar, 42).setOrigin(0).setInteractive({ useHandCursor: true });
-    zonaKepala.on('pointerup', () => { this.terbuka = !this.terbuka; tulisSimpan(this.terbuka); this.gambar(); });
+    // ketuk = buka/tutup; di layar sempit (laci bawah) tarik ke atas = buka, tarik ke bawah = tutup
+    zonaKepala.on('pointerdown', (p) => {
+      const y0 = p.y;
+      this.input.once('pointerup', (q) => {
+        const dy = q.y - y0;
+        const baru = Math.abs(dy) < 20 || !sempit ? !this.terbuka : dy < 0;
+        if (baru !== this.terbuka) { this.terbuka = baru; this.barisAtas = 0; tulisSimpan(baru); this.gambar(); }
+      });
+    });
     isi.push(zonaKepala);
+    if (sempit) isi.push(this.add.graphics().fillStyle(EMAS, 0.7).fillRoundedRect(lebar / 2 - 18, 4, 36, 4, 2)); // pegangan laci
 
     const latar = this.add.graphics();
     if (this.terbuka) {
@@ -204,7 +228,7 @@ export class HudScene extends Phaser.Scene {
       const adaTugas = (papan.tugas || []).length > 0 || (papan.riset || []).length > 0 || (papan.percakapan || []).length > 0 || Boolean(papan.jeda?.aktif);
       // Kalau ada daftar tugas, bagian "Siapa sedang apa" dibatasi supaya daftar tugas tetap kelihatan.
       const batasSesi = adaTugas ? Math.round(maksTinggi * 0.45) : maksTinggi - 30;
-      if (!ruang.length) {
+      if (!ruang.length && !web) {
         const kataKosong = toko.mode === 'web'
           ? 'Ruangan yang menyala sedang dipakai project aktif. Daftar tugas ada di bawah.'
           : adaTugas ? 'Belum ada sesi Claude yang jalan.' : 'Semua ruangan sedang kosong. Untuk mencoba, ketik npm run simulasi di terminal.';
@@ -224,7 +248,7 @@ export class HudScene extends Phaser.Scene {
         isi.push(t);
         y += t.height + 10;
       }
-      if (adaTugas) y = this.gambarTugas({ isi, papan, lebar, pad, y, maksTinggi });
+      if (adaTugas || web) y = this.gambarTugas({ isi, papan, lebar, pad, y, maksTinggi });
       y += 4;
     }
 

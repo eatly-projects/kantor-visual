@@ -2,6 +2,7 @@
 // Memakai hasil "npm run build:web" (folder dist/), fungsi api/ asli, dan Supabase PALSU di memori
 // (tidak menyentuh database sungguhan). Isi papan diambil dari papan tugas Asisten yang asli (hanya-baca),
 // disaring dengan aturan yang sama seperti pengirim papan.
+// Tampilan utama = adegan kantor + papan HUD (sama seperti lokal); daftar kartu di lembar "Lihat daftar".
 // Hasil: tangkapan layar di bukti/web/ (folder ini tidak ikut ke git) + laporan masalah di terminal.
 //
 // Jalankan: npm run build:web && node skrip/cek-web.js
@@ -63,6 +64,15 @@ async function periksaLayout(page, nama) {
   for (const t of hasil.terpotong) masalah.push(`${nama}: teks terpotong "${t}"`);
 }
 
+// teks papan HUD (di dalam kanvas) tidak boleh keluar dari kanvas
+async function periksaHud(page, nama) {
+  const keluar = await page.evaluate(() => {
+    const r = document.getElementById('kanvas').getBoundingClientRect();
+    return window.__hud.kotakTeks().filter((t) => t.x < -1 || t.x + t.w > r.width + 1 || t.y + t.h > r.height + 1).map((t) => t.teks);
+  });
+  for (const t of keluar) masalah.push(`${nama}: teks papan keluar dari layar "${t}"`);
+}
+
 for (const [lebar, tinggi] of [[375, 812], [768, 1024], [1440, 900]]) {
   const ctx = await browser.newContext({ viewport: { width: lebar, height: tinggi }, deviceScaleFactor: 1 });
   const page = await ctx.newPage();
@@ -82,27 +92,45 @@ for (const [lebar, tinggi] of [[375, 812], [768, 1024], [1440, 900]]) {
   await page.click('#lihat-sandi');
   if (await page.getAttribute('#sandi', 'type') !== 'text') masalah.push(`${lebar}px: tombol Lihat tidak memperlihatkan sandi`);
   await page.click('#tombol-masuk');
-  await page.waitForSelector('#ringkasan .angka');
-  await page.waitForTimeout(lebar >= 1024 ? 3500 : 500); // desktop: adegan kantor dimuat otomatis
-  await foto(page, { path: path.join(folderBukti, `${lebar}-2-papan.png`), fullPage: true });
-  await periksaLayout(page, `${lebar}px papan`);
-  const adaKanvas = await page.$('#kanvas canvas');
-  if (lebar >= 1024 && !adaKanvas) masalah.push(`${lebar}px: adegan kantor tidak muncul otomatis`);
-  if (lebar < 1024 && adaKanvas) masalah.push(`${lebar}px: adegan kantor dimuat padahal layar kecil`);
+  // tampilan utama = adegan kantor + papan HUD di semua lebar layar
+  const adaKanvas = await page.waitForSelector('#kanvas canvas', { timeout: 20000 }).then(() => true).catch(() => false);
+  if (!adaKanvas) masalah.push(`${lebar}px: adegan kantor tidak muncul`);
+  await page.waitForFunction(() => window.__kantor?.siap && window.__hud, null, { timeout: 15000 }).catch(() => masalah.push(`${lebar}px: adegan belum siap`));
+  await page.waitForTimeout(3500); // tim berjalan masuk ke ruangan
+  await foto(page, { path: path.join(folderBukti, `${lebar}-2-adegan.png`) });
+  await periksaLayout(page, `${lebar}px adegan`);
+  await periksaHud(page, `${lebar}px adegan`);
   if (lebar === 375) {
-    await page.click('#tombol-adegan');
-    await page.waitForSelector('#kanvas canvas', { timeout: 15000 }).catch(() => masalah.push('375px: adegan kantor tidak bisa dibuka'));
-    await page.waitForTimeout(2500);
-    await foto(page.locator('#wadah-adegan'), { path: path.join(folderBukti, '375-3-adegan.png') });
+    // laci papan di bawah: tertutup bawaan, ditarik ke atas = terbuka
+    await page.evaluate(() => window.__hud.buka(false));
+    await page.waitForTimeout(300);
+    const kotak = await page.evaluate(() => { const k = window.__hud.kotakPapan(); const r = document.getElementById('kanvas').getBoundingClientRect(); return { x: r.x + k.x + k.w / 2, y: r.y + k.y + 20 }; });
+    await page.mouse.move(kotak.x, kotak.y);
+    await page.mouse.down();
+    await page.mouse.move(kotak.x, kotak.y - 90, { steps: 6 });
+    await page.mouse.up();
+    await page.waitForTimeout(600);
+    if (!(await page.evaluate(() => window.__hud.terbuka()))) masalah.push('375px: laci papan tidak terbuka saat ditarik ke atas');
+    await foto(page, { path: path.join(folderBukti, '375-3-laci-terbuka.png') });
+    await periksaHud(page, '375px laci terbuka');
   }
-  // realtime / ambil berkala: ubah papan di "database" -> halaman berubah sendiri
-  const awal = await page.textContent('#ringkasan');
-  sb.tabel.papan[0].isi = { ...isi, tugas: [{ judul: 'Tugas uji berubah sendiri', proyek: 'Absensi', status: 'berjalan', sejak: Date.now(), pelaksana: 'pekerja Absensi', peminta: 'Lutfi' }, ...isi.tugas] };
+  // lembar sekunder "Lihat daftar"
+  await page.click('#tombol-daftar');
+  await page.waitForSelector('#lembar:not([hidden]) #ringkasan .angka');
+  await page.waitForTimeout(400);
+  await foto(page, { path: path.join(folderBukti, `${lebar}-4-daftar.png`) });
+  await periksaLayout(page, `${lebar}px daftar`);
+  await page.keyboard.press('Escape');
+  if (!(await page.$('#lembar[hidden]'))) masalah.push(`${lebar}px: lembar daftar tidak tertutup dengan Esc`);
+  // ubah papan di "database" -> adegan dan daftar berubah sendiri tanpa muat ulang
+  await page.evaluate(() => window.__hud.buka(true));
+  sb.tabel.papan[0].isi = { ...isi, tugas: [{ judul: 'Tugas uji berubah sendiri', proyek: 'Absensi', ruangan: 'absensi', namaRuangan: 'Absensi', status: 'berjalan', sejak: Date.now(), pelaksana: 'pekerja Absensi', peminta: 'Lutfi' }, ...isi.tugas] };
   sb.tabel.papan[0].diperbarui = kini();
   sb.tabel.papan[0].detak = kini();
-  const berubah = await page.waitForFunction(() => document.body.textContent.includes('Tugas uji berubah sendiri'), null, { timeout: 8000 }).then(() => true).catch(() => false);
+  // di HP/tablet tugas baru bisa berada di bawah gulir panel, jadi teks HUD hanya dicek di desktop
+  const berubah = await page.waitForFunction((cekHud) => document.getElementById('tugas').textContent.includes('Tugas uji berubah sendiri')
+    && (!cekHud || window.__hud.kotakTeks().some((t) => t.teks.includes('Tugas uji berubah sendiri'))), lebar >= 1024, { timeout: 8000 }).then(() => true).catch(() => false);
   if (!berubah) masalah.push(`${lebar}px: papan tidak berubah sendiri dalam 8 detik`);
-  if (awal === await page.textContent('#ringkasan') && berubah) { /* angka bisa sama kalau sudah ada tugas berjalan; cukup judulnya */ }
   sb.tabel.papan[0].isi = isi;
   await ctx.close();
 }
@@ -116,13 +144,14 @@ for (const [lebar, tinggi] of [[375, 812], [768, 1024], [1440, 900]]) {
   await page.fill('#email', 'martin@boomboo.id');
   await page.fill('#sandi', SANDI);
   await page.click('#tombol-masuk');
-  await page.waitForSelector('.banner-merah');
-  const teks = await page.textContent('.banner-merah');
+  await page.waitForSelector('#pita .banner-merah');
+  await page.waitForTimeout(3000);
+  const teks = await page.textContent('#pita .banner-merah');
   if (!/Kantor sedang mati sejak .+ pukul \d\d\.\d\d WIB/.test(teks)) masalah.push(`tanda kantor mati tidak jelas: ${teks}`);
-  await foto(page, { path: path.join(folderBukti, '375-4-kantor-mati.png') });
+  await foto(page, { path: path.join(folderBukti, '375-5-kantor-mati.png') });
   sb.tabel.akun[0].aktif = false;
   await page.waitForSelector('text=Akun ini belum punya akses', { timeout: 8000 }).catch(() => masalah.push('akun dinonaktifkan tapi papan masih tampil'));
-  await foto(page, { path: path.join(folderBukti, '375-5-tanpa-akses.png') });
+  await foto(page, { path: path.join(folderBukti, '375-6-tanpa-akses.png') });
   await ctx.close();
 }
 

@@ -268,9 +268,13 @@ Website untuk Pak Martin, Lutfi, dan Keisha: papan tugas realtime dari HP/laptop
   Supabase Auth), cookie sesi httpOnly, batas 5 percobaan salah per 15 menit. Kalau `KV_SUPABASE_JWT_SECRET` diisi,
   browser mendapat token 1 jam ber-role `kantor_visual_penonton` (hanya boleh membaca papan) untuk Supabase Realtime;
   kalau tidak, papan diambil lewat `/api/papan` tiap 3 detik.
-- `web.html` + `src/web/` (`npm run build:web`): halaman masuk, papan (ringkasan angka, kartu tugas, status per
-  project, tanda "kantor sedang mati sejak …"), adegan kantor Phaser dimuat otomatis di layar ≥ 1024 px, lewat tombol
-  di HP/tablet.
+- `web.html` + `src/web/` (`npm run build:web`): halaman masuk, lalu tampilan UTAMA = adegan kantor Phaser lengkap
+  dengan papan HUD-nya, sama seperti tampilan lokal, di semua layar. Layar lebar: papan di kanan. HP dan tablet tegak:
+  papan jadi laci bawah (ketuk atau tarik ke atas untuk membuka). Bilah atas menampilkan "Kantor menyala/mati"; pita
+  merah "Kantor sedang mati sejak …" kalau detak berhenti. Tombol "Lihat daftar" membuka lembar kartu (ringkasan angka,
+  status per project, daftar tugas).
+- Pratinjau lokal (tanpa Supabase/Vercel/akun): `npm run pratinjau:web` lalu buka http://localhost:5196. Datanya
+  langsung dari `asisten/data/papan.json`, disaring sama seperti versi online. Berhenti: Ctrl+C.
 - `skrip/akun.js` (`npm run akun`): mengatur akun; kata sandi diketik Lutfi sendiri, tersembunyi.
 - Ruangan menyala mengikuti daftar project Mandor (`papan.proyek`): project aktif = lampu menyala + tim standby,
   ada tugas berjalan / sesi Claude = tim bekerja, tidak aktif = gelap. Mandor lama tanpa daftar itu = perilaku lama.

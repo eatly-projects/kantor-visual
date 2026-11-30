@@ -13,7 +13,6 @@ let sumber = null;
 let timerJam = null;
 let kantor = null; // adegan Phaser (dimuat belakangan)
 
-const LAYAR_BESAR = '(min-width: 1024px)';
 
 function bersihkan() {
   if (sumber) sumber.hentikan();
@@ -83,6 +82,8 @@ function layarMasuk(pesanAwal = '') {
 }
 
 // ---------- papan ----------
+// Tampilan UTAMA = adegan kantor Phaser lengkap dengan papan HUD-nya, sama seperti tampilan lokal (localhost:5195).
+// Daftar kartu (ringkasan, status per project, daftar tugas) ada di lembar sekunder "Lihat daftar".
 function kerangkaMemuat() {
   const kotak = (n, kelas) => Array.from({ length: n }, () => `<div class="kerangka ${kelas}"></div>`).join('');
   return { ringkasan: kotak(5, 'kerangka-angka'), proyek: kotak(4, 'kerangka-baris'), tugas: `<div class="grid-kartu">${kotak(4, 'kerangka-kartu')}</div>` };
@@ -92,44 +93,41 @@ function bukaPapan(sesi) {
   bersihkan();
   const p = sesi.pengguna || {};
   const k = kerangkaMemuat();
-  akar.innerHTML = `<div class="halaman-web">
-    <header class="atas">
-      <div class="judul-atas">
+  akar.innerHTML = `<div class="web-penuh">
+    <header class="bilah">
+      <div class="bilah-kiri">
         <h1>Kantor Digital</h1>
-        <p class="redup" id="tanggal-hari-ini"></p>
+        <span class="pil-status pil-abu" id="status-kantor">Menyambung…</span>
+        ${sesi.pratinjau ? '<span class="pil-status pil-ungu">Pratinjau lokal</span>' : ''}
       </div>
-      <div class="pengguna">
+      <div class="bilah-kanan">
         <span class="nama-pengguna">Masuk sebagai <strong>${esc(p.nama || p.email || '')}</strong></span>
+        <button type="button" class="tombol" id="tombol-daftar" aria-controls="lembar" aria-expanded="false">Lihat daftar</button>
         <button type="button" class="tombol" id="tombol-keluar">Keluar</button>
       </div>
     </header>
-    <div id="keadaan"><div class="kerangka kerangka-banner"></div></div>
-    <div id="jeda"></div>
-    <section class="bagian" aria-labelledby="judul-ringkasan">
-      <h2 id="judul-ringkasan" class="tersembunyi">Ringkasan</h2>
-      <div class="grid-angka" id="ringkasan">${k.ringkasan}</div>
-    </section>
-    <div class="dua-kolom">
-      <section class="bagian kolom-tugas" aria-labelledby="judul-tugas">
-        <h2 id="judul-tugas">Daftar tugas</h2>
-        <div id="tugas">${k.tugas}</div>
-      </section>
-      <section class="bagian kolom-proyek" aria-labelledby="judul-proyek">
-        <h2 id="judul-proyek">Status per project</h2>
+    <div id="pita"></div>
+    <main class="panggung" aria-label="Adegan kantor">
+      <div class="kerangka-adegan" id="memuat-adegan"></div>
+      <div id="kanvas" class="kanvas-web"></div>
+    </main>
+    <div class="lembar" id="lembar" hidden>
+      <div class="lembar-latar" id="lembar-latar"></div>
+      <section class="lembar-isi" role="dialog" aria-modal="true" aria-labelledby="judul-lembar">
+        <div class="lembar-kepala">
+          <div><h2 id="judul-lembar">Daftar tugas</h2><p class="redup" id="tanggal-hari-ini"></p></div>
+          <button type="button" class="tombol" id="tutup-lembar">Tutup</button>
+        </div>
+        <div id="keadaan"><div class="kerangka kerangka-banner"></div></div>
+        <div id="jeda"></div>
+        <div class="grid-angka" id="ringkasan">${k.ringkasan}</div>
+        <h3 class="sub-judul">Status per project</h3>
         <div id="proyek">${k.proyek}</div>
+        <h3 class="sub-judul">Tugas</h3>
+        <div id="tugas">${k.tugas}</div>
+        <p class="kaki redup">Semua jam memakai Waktu Indonesia Barat (WIB).</p>
       </section>
     </div>
-    <section class="bagian" aria-labelledby="judul-adegan">
-      <div class="kepala-bagian">
-        <h2 id="judul-adegan">Adegan kantor</h2>
-        <p class="redup">Gambaran kantor: ruangan menyala kalau project-nya aktif, orang-orangnya bekerja kalau ada tugas yang berjalan.
-        Seret untuk menggeser, cubit atau putar roda mouse untuk memperbesar.</p>
-      </div>
-      <div class="wadah-adegan" id="wadah-adegan">
-        <button type="button" class="tombol utama" id="tombol-adegan">Tampilkan adegan kantor</button>
-      </div>
-    </section>
-    <p class="kaki redup">Semua jam memakai Waktu Indonesia Barat (WIB).</p>
   </div>`;
 
   document.getElementById('tombol-keluar').addEventListener('click', async (e) => {
@@ -138,8 +136,23 @@ function bukaPapan(sesi) {
     await mintaApi('/api/keluar', { method: 'POST' });
     layarMasuk();
   });
-  document.getElementById('tombol-adegan').addEventListener('click', tampilkanAdegan);
-  if (window.matchMedia(LAYAR_BESAR).matches) tampilkanAdegan();
+  const lembar = document.getElementById('lembar');
+  const tombolDaftar = document.getElementById('tombol-daftar');
+  const aturLembar = (buka) => {
+    lembar.hidden = !buka;
+    tombolDaftar.setAttribute('aria-expanded', String(buka));
+    if (buka) document.getElementById('tutup-lembar').focus();
+    else tombolDaftar.focus();
+  };
+  tombolDaftar.addEventListener('click', () => aturLembar(true));
+  document.getElementById('tutup-lembar').addEventListener('click', () => aturLembar(false));
+  document.getElementById('lembar-latar').addEventListener('click', () => aturLembar(false));
+  document.addEventListener('keydown', tutupDenganEsc);
+  function tutupDenganEsc(e) {
+    if (!document.body.contains(lembar)) { document.removeEventListener('keydown', tutupDenganEsc); return; }
+    if (e.key === 'Escape' && !lembar.hidden) aturLembar(false);
+  }
+  tampilkanAdegan();
 
   let baris;
   let sudah = false;
@@ -149,6 +162,12 @@ function bukaPapan(sesi) {
     if (!sudah) return;
     const kd = keadaanKantor(baris, kini);
     const isi = baris?.isi && typeof baris.isi === 'object' ? baris.isi : { tugas: [], riset: [] };
+    const status = document.getElementById('status-kantor');
+    const [kelas, kata] = kd.jenis === 'menyala' ? ['pil-hijau', 'Kantor menyala'] : kd.jenis === 'mati' ? ['pil-merah', 'Kantor mati'] : ['pil-abu', 'Belum ada kabar'];
+    status.className = `pil-status ${kelas}`;
+    status.textContent = kata;
+    // pita di bawah bilah atas hanya kalau ada yang perlu diperhatikan (kantor mati / belum ada kabar / Kimpul istirahat)
+    document.getElementById('pita').innerHTML = (kd.jenis === 'menyala' ? '' : htmlKeadaan(kd, kini)) + (kd.jenis === 'menyala' ? htmlJeda(isi.jeda, kini) : '');
     document.getElementById('keadaan').innerHTML = htmlKeadaan(kd, kini);
     document.getElementById('jeda').innerHTML = kd.jenis === 'menyala' ? htmlJeda(isi.jeda, kini) : '';
     document.getElementById('ringkasan').innerHTML = htmlRingkasan(hitungRingkasan(isi.tugas || []));
@@ -173,17 +192,16 @@ function bukaPapan(sesi) {
 }
 
 async function tampilkanAdegan() {
-  const wadah = document.getElementById('wadah-adegan');
-  if (!wadah || kantor) return;
-  wadah.innerHTML = '<div class="kerangka kerangka-adegan" id="memuat-adegan"></div><div id="kanvas" class="kanvas-web"></div>';
+  if (kantor) return;
   try {
     const { mulaiKantor } = await import('../kantor.js');
     if (!document.getElementById('kanvas')) return;
     kantor = mulaiKantor('kanvas');
-    kantor.events.once('ready', () => document.getElementById('memuat-adegan')?.remove());
-    setTimeout(() => document.getElementById('memuat-adegan')?.remove(), 4000);
+    kantor.events.once('ready', () => setTimeout(() => document.getElementById('memuat-adegan')?.remove(), 600));
+    setTimeout(() => document.getElementById('memuat-adegan')?.remove(), 5000);
   } catch {
-    wadah.innerHTML = '<p class="kosong">Adegan kantor belum bisa dimuat. Muat ulang halaman untuk mencoba lagi.</p>';
+    const p = document.querySelector('.panggung');
+    if (p) p.innerHTML = '<p class="kosong gagal-adegan">Adegan kantor belum bisa dimuat. Muat ulang halaman, atau buka "Lihat daftar".</p>';
   }
 }
 

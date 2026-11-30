@@ -154,13 +154,44 @@ h1, h2 { font-family: Georgia, 'Times New Roman', serif; font-weight: 600; lette
 
 .kosong { margin: 0; padding: 18px; border: 1px dashed var(--garis); border-radius: 12px; color: var(--redup); text-align: center; background: var(--latar-lembut); }
 
-.wadah-adegan { position: relative; background: var(--gelap); border-radius: var(--radius); padding: 8px; box-shadow: 0 10px 30px rgba(18, 23, 38, 0.18); min-height: 120px; display: grid; place-items: center; }
-.wadah-adegan .tombol.utama { background: #fff; color: var(--gelap); border-color: #fff; }
-.kanvas-web { width: 100%; height: min(78vh, 760px); min-height: 460px; border-radius: 10px; overflow: hidden; touch-action: none; background: var(--gelap); }
+/* ---------- tampilan utama: adegan kantor memenuhi layar (sama seperti tampilan lokal) ---------- */
+html, body { height: 100%; }
+.web-penuh { height: 100vh; height: 100dvh; display: flex; flex-direction: column; background: var(--latar); }
+.bilah {
+  display: flex; align-items: center; justify-content: space-between; gap: 8px 12px; flex-wrap: wrap;
+  padding: 10px 16px; border-bottom: 1px solid var(--garis); background: #fff; flex: none;
+}
+.bilah-kiri, .bilah-kanan { display: flex; align-items: center; gap: 8px 10px; flex-wrap: wrap; min-width: 0; }
+.bilah h1 { font-size: 1.3rem; }
+.bilah h1::after { content: ''; display: block; width: 32px; height: 3px; margin-top: 4px; background: var(--emas); border-radius: 2px; }
+.bilah .tombol { min-height: 38px; padding: 7px 14px; }
+.pil-status { font-size: 0.82rem; font-weight: 700; padding: 4px 11px; border-radius: 999px; border: 1px solid; white-space: nowrap; }
+.pil-status.pil-hijau::before { content: ''; display: inline-block; width: 8px; height: 8px; border-radius: 50%; background: #2fa866; margin-right: 6px; vertical-align: 1px; }
+#pita:empty { display: none; }
+#pita { flex: none; padding: 8px 16px 0; }
+#pita .banner { margin-bottom: 8px; }
+.panggung { position: relative; flex: 1 1 auto; min-height: 0; background: var(--gelap); }
+.kanvas-web { position: absolute; inset: 0; overflow: hidden; touch-action: none; background: var(--gelap); }
 .kanvas-web canvas { display: block; }
-.kanvas-web:fullscreen { width: 100vw; height: 100vh; border-radius: 0; }
-.kanvas-web:-webkit-full-screen { width: 100vw; height: 100vh; border-radius: 0; }
-.kerangka-adegan { position: absolute; inset: 8px; border-radius: 10px; z-index: 1; background: linear-gradient(90deg, #1a2034 0%, #252d46 50%, #1a2034 100%); background-size: 200% 100%; animation: kilau 1.4s ease-in-out infinite; }
+.kanvas-web:fullscreen { width: 100vw; height: 100vh; }
+.kanvas-web:-webkit-full-screen { width: 100vw; height: 100vh; }
+.kerangka-adegan { position: absolute; inset: 0; z-index: 1; pointer-events: none; background: linear-gradient(90deg, #1a2034 0%, #252d46 50%, #1a2034 100%); background-size: 200% 100%; animation: kilau 1.4s ease-in-out infinite; }
+.gagal-adegan { position: absolute; inset: 16px; display: grid; place-items: center; }
+
+/* ---------- lembar sekunder "Lihat daftar" ---------- */
+.lembar { position: fixed; inset: 0; z-index: 50; }
+.lembar[hidden] { display: none; }
+.lembar-latar { position: absolute; inset: 0; background: rgba(18, 23, 38, 0.45); }
+.lembar-isi {
+  position: absolute; top: 0; right: 0; bottom: 0; width: min(640px, 100%); overflow-y: auto; overscroll-behavior: contain;
+  background: #fff; padding: 16px 16px 28px; box-shadow: -12px 0 32px rgba(18, 23, 38, 0.18);
+}
+.lembar-kepala { position: sticky; top: -16px; z-index: 1; display: flex; align-items: flex-start; justify-content: space-between; gap: 12px; margin: -16px -16px 12px; padding: 16px; background: #fff; border-bottom: 1px solid var(--garis); }
+.lembar-kepala h2 { font-size: 1.3rem; }
+.lembar-kepala p { margin: 4px 0 0; font-size: 0.9rem; }
+.lembar .grid-angka { grid-template-columns: repeat(3, minmax(0, 1fr)); margin-bottom: 4px; }
+.lembar .grid-kartu { grid-template-columns: minmax(0, 1fr); }
+.sub-judul { font-size: 1.05rem; margin: 18px 0 8px; font-family: Georgia, 'Times New Roman', serif; }
 .kaki { margin: 24px 0 0; font-size: 0.85rem; text-align: center; }
 
 /* ---------- kerangka memuat (skeleton) ---------- */
@@ -189,6 +220,12 @@ h1, h2 { font-family: Georgia, 'Times New Roman', serif; font-weight: 600; lette
   .angka { padding: 10px 12px; }
   .angka .nilai { font-size: 1.6rem; }
   .grid-kartu { grid-template-columns: minmax(0, 1fr); }
-  .kanvas-web { height: 70vh; min-height: 420px; }
+  .bilah { padding: 8px 12px; }
+  .bilah h1 { font-size: 1.1rem; }
+  .bilah .nama-pengguna { display: none; }
+  .bilah-kanan { margin-left: auto; }
+  .lembar .grid-angka { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  #pita { padding: 6px 12px 0; }
+  #pita .banner { font-size: 0.88rem; padding: 8px 10px; }
   .kartu-masuk { padding: 24px 18px; }
 }

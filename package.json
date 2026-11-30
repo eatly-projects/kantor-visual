@@ -15,7 +15,8 @@
     "kirim-supabase": "node --no-warnings server/kirim-supabase.js",
     "akun": "node --no-warnings skrip/akun.js",
     "uji": "node --test uji/*.test.js",
-    "cek:web": "node skrip/cek-web.js"
+    "cek:web": "node skrip/cek-web.js",
+    "pratinjau:web": "vite build --mode web && node skrip/pratinjau-web.js"
   },
   "dependencies": {
     "@supabase/supabase-js": "^2.117.3",
