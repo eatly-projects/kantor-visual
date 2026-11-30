@@ -10,7 +10,7 @@ import { papanUntukWeb } from '../server/papan-web.js';
 import { ringkasProyek } from '../server/papan.js';
 import { uraiEnv } from '../server/supabase-rest.js';
 import { hashSandi, cocokSandi, periksaSandi } from '../server/sandi.js';
-import { statusRuangan } from '../src/lib/papan-tugas.js';
+import { statusRuangan, urutkanTugas, bandingTugas, waktuTerakhir } from '../src/lib/papan-tugas.js';
 import { waktuWib, waktuLengkap, lamanya, tanggalPanjang } from '../src/web/waktu.js';
 import { keadaanKantor, htmlKartuTugas, htmlDaftarTugas, hitungRingkasan, susunProyek, htmlProyek, htmlKeadaan } from '../src/web/tampilan.js';
 import { buatCookieSesi, bacaCookieSesi, buatTokenRealtime, ROLE_PENONTON } from '../api/_alat.js';
@@ -147,8 +147,35 @@ test('kartu tugas: aman dari HTML, tanpa kode tugas, label & waktu jelas', () =>
   assert.ok(jalan.includes('Pekerja Absensi'));
   const semua = htmlDaftarTugas(w, kini);
   assert.ok(!/T1[2-5]|L3/.test(semua));
-  assert.ok(semua.indexOf('Gagal atau belum pasti') < semua.indexOf('Sedang dikerjakan'));
+  assert.ok(semua.indexOf('Sedang dikerjakan') < semua.indexOf('Tugas lainnya, terbaru di atas'));
+  assert.ok(!semua.includes('Gagal atau belum pasti'));
   assert.deepEqual(hitungRingkasan(w.tugas), { dikerjakan: 1, izin: 1, menunggu: 0, berhasil: 1, gagal: 1 });
+});
+
+test('urutan tugas (30 Nov): yang sedang dikerjakan paling atas, sisanya terbaru dulu, satu aturan untuk semua tampilan', () => {
+  const m = (jam) => Date.parse(`2026-11-30T${jam}:00Z`);
+  const tugas = [
+    { id: 'a', status: 'selesai', sejak: m('01:00'), selesai: m('02:00') },
+    { id: 'b', status: 'berjalan', sejak: m('03:00') },
+    { id: 'c', status: 'gagal', sejak: m('04:00'), selesai: m('06:00') },
+    { id: 'd', status: 'antri', sejak: m('05:00') },
+    { id: 'e', status: 'menunggu_izin', sejak: m('01:30') },
+    { id: 'f', status: 'berjalan', dicobaUlang: 2, sejak: m('02:30') },
+    { id: 'g', status: 'selesai', sejak: m('00:10'), selesai: m('07:00') },
+    { id: 'h', status: 'belum_pasti', sejak: m('03:30') },
+    null,
+  ];
+  const { jalan, lain } = urutkanTugas(tugas);
+  assert.deepEqual(jalan.map((t) => t.id), ['e', 'f', 'b']); // izin → dicoba ulang → berjalan
+  assert.deepEqual(lain.map((t) => t.id), ['g', 'c', 'd', 'h', 'a']); // waktu terakhir berubah/dibuat, terbaru dulu
+  assert.deepEqual(tugas.slice().filter(Boolean).sort(bandingTugas).map((t) => t.id), ['e', 'f', 'b', 'g', 'c', 'd', 'h', 'a']);
+  assert.equal(waktuTerakhir({ sejak: m('01:00'), selesai: m('02:00') }), m('02:00'));
+  // batas untuk HUD: hanya tugas yang sudah berakhir yang dipotong, yang menunggu giliran tetap ada
+  assert.deepEqual(urutkanTugas(tugas, { maksSelesai: 1 }).lain.map((t) => t.id), ['g', 'd']);
+  // lembar "Lihat daftar" memakai urutan yang sama
+  const html = htmlDaftarTugas({ tugas: tugas.filter(Boolean).map((t) => ({ ...t, judul: `Tugas ${t.id.toUpperCase()}` })) });
+  const posisi = ['E', 'F', 'B', 'G', 'C', 'D', 'H', 'A'].map((x) => html.indexOf(`Tugas ${x}<`));
+  assert.ok(posisi.every((p, i) => p > 0 && (i === 0 || p > posisi[i - 1])), `urutan di HTML salah: ${posisi}`);
 });
 
 test('status per project: dari Mandor (aktif/sibuk/tidak aktif) dan cadangan dari tugas', () => {

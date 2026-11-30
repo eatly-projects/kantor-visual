@@ -1,7 +1,7 @@
 // Penyusun tampilan website online (HTML murni dari data papan). Tidak menyentuh DOM supaya bisa diuji di Node.
 // Aturan tampilan Lutfi: bahasa awam, tanpa singkatan, angka utuh, jam WIB eksplisit, tanpa ID mentah.
 
-import { labelTugas } from '../lib/papan-tugas.js';
+import { labelTugas, urutkanTugas, JUDUL_LAIN } from '../lib/papan-tugas.js';
 import { waktuWib, waktuLengkap, lamanya } from './waktu.js';
 
 export const BATAS_MATI_MS = 3 * 60_000; // detak tiap 1 menit; 3 menit tanpa detak = kantor dianggap mati
@@ -34,23 +34,7 @@ export function htmlKeadaan(k, kini = Date.now()) {
     ${k.diperbarui ? `<span class="redup">Isi terakhir berubah ${esc(waktuWib(k.diperbarui, kini))}.</span>` : ''}</div>`;
 }
 
-// ---------- pengelompokan tugas (urutan sama dengan papan di adegan kantor) ----------
-export function kelompokTugas(tugas = []) {
-  const per = { gagal: [], jalan: [], antri: [], selesai: [] };
-  for (const t of tugas) {
-    if (!t || typeof t !== 'object') continue;
-    if (t.status === 'gagal' || t.status === 'belum_pasti') per.gagal.push(t);
-    else if (['menunggu_izin', 'berjalan', 'dikerjakan_lutfi'].includes(t.status)) per.jalan.push(t);
-    else if (t.status === 'antri') per.antri.push(t);
-    else per.selesai.push(t);
-  }
-  const urutJalan = (t) => (t.status === 'menunggu_izin' ? 0 : t.status === 'berjalan' && t.dicobaUlang ? 1 : t.status === 'berjalan' ? 2 : 3);
-  per.gagal.sort((a, b) => (b.selesai || 0) - (a.selesai || 0));
-  per.jalan.sort((a, b) => (urutJalan(a) - urutJalan(b)) || ((a.sejak || 0) - (b.sejak || 0)));
-  per.antri.sort((a, b) => (Number(a.dijeda) - Number(b.dijeda)) || ((a.urutan ?? 99) - (b.urutan ?? 99)) || ((a.sejak || 0) - (b.sejak || 0)));
-  per.selesai.sort((a, b) => (b.selesai || 0) - (a.selesai || 0));
-  return per;
-}
+// Urutan tugas: aturan bersama urutkanTugas() di src/lib/papan-tugas.js (sama dengan papan di adegan kantor).
 
 export function hitungRingkasan(tugas = []) {
   const n = { dikerjakan: 0, izin: 0, menunggu: 0, berhasil: 0, gagal: 0 };
@@ -113,14 +97,12 @@ function htmlKartuRiset(r, kini) {
 }
 
 export function htmlDaftarTugas(isi, kini = Date.now()) {
-  const per = kelompokTugas(isi?.tugas || []);
+  const per = urutkanTugas(isi?.tugas || []);
   const riset = Array.isArray(isi?.riset) ? isi.riset : [];
   const bagian = [
-    ['Gagal atau belum pasti, 24 jam terakhir', per.gagal, 'merah'],
     ['Sedang dikerjakan', per.jalan, ''],
-    ['Menunggu giliran', per.antri, ''],
     ['Riset internet', riset, ''],
-    ['Selesai, 24 jam terakhir', per.selesai, 'redup'],
+    [JUDUL_LAIN, per.lain, ''],
   ].filter(([, daftar]) => daftar.length);
   if (!bagian.length) return '<p class="kosong">Belum ada tugas. Tugas baru akan muncul di sini dengan sendirinya.</p>';
   return bagian.map(([judul, daftar, kelas]) => `<section class="kelompok">

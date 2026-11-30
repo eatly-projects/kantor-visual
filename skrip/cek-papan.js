@@ -96,7 +96,7 @@ try {
     const teks = await periksaTeks(page, nama);
     const semua = teks.join(' ');
     catat(/Daftar tugas/.test(semua) && /Kimpul sedang istirahat/.test(semua), `${nama}: judul Daftar tugas + banner istirahat tampil`);
-    catat(/Gagal atau belum pasti/.test(semua) && /Gagal/.test(semua), `${nama}: bagian gagal paling atas`);
+    catat(/Sedang dikerjakan/.test(semua) && !/Gagal atau belum pasti/.test(semua), `${nama}: bagian sedang dikerjakan paling atas`);
     // gulir per beberapa baris sampai paling bawah, foto setiap langkah
     for (let i = 1; i <= 40; i++) {
       await page.evaluate((n) => window.__hud.gulir(n), nama === 'desktop' ? 4 : 1);

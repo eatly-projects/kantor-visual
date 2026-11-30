@@ -6,7 +6,7 @@ import Phaser from 'phaser';
 import { toko } from '../lib/toko.js';
 import { kalimatSesi, kalimatSubagen, jamMenit } from '../lib/kata.js';
 import { kalimatKabar } from '../lib/obrolan.js';
-import { labelTugas, labelChat, waktuJelas, lamaMenit, namaModel } from '../lib/papan-tugas.js';
+import { labelTugas, labelChat, waktuJelas, lamaMenit, namaModel, urutkanTugas, JUDUL_LAIN } from '../lib/papan-tugas.js';
 
 const EMAS = 0xc9a45c;
 const KACA = 0x141a2b;
@@ -277,25 +277,17 @@ export class HudScene extends Phaser.Scene {
   }
 
   // ---------- daftar tugas Asisten (realtime dari papan tugas Mandor), bisa di-scroll ----------
-  // Urutan (permintaan Lutfi 27 Nov 2026: gagal dan yang sedang berjalan paling atas):
-  //   Gagal / belum pasti → Sedang dikerjakan (menunggu izin, dicoba ulang, berjalan, dikerjakan Lutfi)
-  //   → Chat WhatsApp yang sedang ditangani → Menunggu giliran → Riset internet → Selesai 24 jam terakhir.
+  // Urutan (permintaan Lutfi 30 Nov 2026, menggantikan aturan 27 Nov):
+  //   Sedang dikerjakan (menunggu izin, dicoba ulang, berjalan, dikerjakan Lutfi) → Chat WhatsApp yang sedang
+  //   ditangani → Riset internet → tugas lainnya (gagal, menunggu, berhasil, ...) dari yang paling baru.
   gambarTugas({ isi, papan, lebar, pad, y, maksTinggi }) {
     const tugas = papan.tugas || [];
     const chat = papan.percakapan || [];
     const riset = papan.riset || [];
-    const per = { gagal: [], jalan: [], antri: [], selesai: [] };
-    for (const t of tugas) {
-      if (t.status === 'gagal' || t.status === 'belum_pasti') per.gagal.push(t);
-      else if (['menunggu_izin', 'berjalan', 'dikerjakan_lutfi'].includes(t.status)) per.jalan.push(t);
-      else if (t.status === 'antri') per.antri.push(t);
-      else per.selesai.push(t);
-    }
-    const urutJalan = (t) => (t.status === 'menunggu_izin' ? 0 : t.status === 'berjalan' && t.dicobaUlang ? 1 : t.status === 'berjalan' ? 2 : 3);
-    per.gagal = per.gagal.sort((a, b) => (b.selesai || 0) - (a.selesai || 0)).slice(0, 6);
-    per.jalan.sort((a, b) => (urutJalan(a) - urutJalan(b)) || ((a.sejak || 0) - (b.sejak || 0)));
-    per.antri.sort((a, b) => (Number(a.dijeda) - Number(b.dijeda)) || ((a.urutan ?? 99) - (b.urutan ?? 99)) || ((a.sejak || 0) - (b.sejak || 0)));
-    per.selesai = per.selesai.sort((a, b) => (b.selesai || 0) - (a.selesai || 0)).slice(0, 8);
+    // aturan urut bersama (src/lib/papan-tugas.js); yang sudah berakhir dibatasi 14 supaya papan tidak kepanjangan
+    const per = urutkanTugas(tugas, { maksSelesai: 14 });
+    const jumlahGagal = tugas.filter((t) => t.status === 'gagal' || t.status === 'belum_pasti').length;
+    const jumlahAntri = tugas.filter((t) => t.status === 'antri').length;
     const izin = per.jalan.filter((t) => t.status === 'menunggu_izin').length;
 
     // kepala bagian
@@ -303,12 +295,12 @@ export class HudScene extends Phaser.Scene {
     y += 10;
     const judul = this.teks(pad, y, 'Daftar tugas', gaya(15, '#f3dfb0', { fontFamily: 'Georgia, "Times New Roman", serif' }));
     const bagian = [];
-    if (per.gagal.length) bagian.push(`${per.gagal.length} gagal`);
+    if (jumlahGagal) bagian.push(`${jumlahGagal} gagal`);
     if (izin) bagian.push(`${izin} menunggu izin`);
     if (per.jalan.length - izin) bagian.push(`${per.jalan.length - izin} dikerjakan`);
-    if (per.antri.length) bagian.push(`${per.antri.length} menunggu`);
+    if (jumlahAntri) bagian.push(`${jumlahAntri} menunggu`);
     if (chat.length) bagian.push(`${chat.length} chat`);
-    const warnaRing = per.gagal.length ? '#ff9a9a' : izin ? '#ffd166' : '#b9b6c6';
+    const warnaRing = jumlahGagal ? '#ff9a9a' : izin ? '#ffd166' : '#b9b6c6';
     // angka dan katanya tidak boleh terpisah baris ("5" di ujung, "chat" di baris berikut): spasi tak terputus
     const ring = this.teks(0, y + 3, bagian.map((b) => b.replace(/ /g, ' ')).join(' · ') || 'tidak ada yang terbuka', gaya(11.5, warnaRing, { wordWrap: { width: lebar - pad * 2, useAdvancedWrap: true } }));
     ring.setX(Math.max(judul.x + judul.width + 10, lebar - pad - ring.width));
@@ -336,12 +328,10 @@ export class HudScene extends Phaser.Scene {
       baris.push({ jenis: 'kepala', teks: `${judulBagian} (${daftar.length})`, warna });
       for (const x of daftar) baris.push(jenis === 'tugas' ? { jenis, t: x } : jenis === 'chat' ? { jenis, c: x } : { jenis, r: x });
     };
-    bagianDaftar('Gagal atau belum pasti, 24 jam terakhir', per.gagal, 'tugas', '#ff9a9a');
     bagianDaftar('Sedang dikerjakan', per.jalan, 'tugas');
     bagianDaftar('Chat WhatsApp yang sedang ditangani', chat, 'chat');
-    bagianDaftar('Menunggu giliran', per.antri, 'tugas');
     bagianDaftar('Riset internet', riset, 'riset');
-    bagianDaftar('Selesai 24 jam terakhir', per.selesai, 'tugas', '#9a97a8');
+    bagianDaftar(JUDUL_LAIN, per.lain, 'tugas');
     if (!baris.length) baris.push({ jenis: 'kosong' });
 
     // ukur semua baris, lalu tampilkan mulai dari baris ke-`barisAtas` sebanyak yang muat (digulir PER BARIS, tanpa celah)

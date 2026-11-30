@@ -7,6 +7,36 @@
 export const STATUS_TERBUKA = new Set(['berjalan', 'antri', 'menunggu_izin', 'dikerjakan_lutfi']);
 export const tugasTerbuka = (t) => Boolean(t) && STATUS_TERBUKA.has(t.status);
 
+// ---------- SATU aturan urut daftar tugas (permintaan Lutfi 30 Nov 2026) ----------
+// Dipakai papan HUD (adegan lokal + web, termasuk laci HP) dan lembar "Lihat daftar". Jangan diduplikasi.
+//   1. Yang SEDANG DIKERJAKAN paling atas: menunggu izin Lutfi → dicoba ulang → berjalan → dikerjakan Lutfi.
+//   2. Sisanya (gagal, belum pasti, menunggu giliran, berhasil, dll.) dari yang PALING BARU ke yang lama.
+// "Waktu terakhir" = waktu terakhir berubah (selesai) atau waktu dibuat/mulai (sejak), mana yang lebih baru.
+export const STATUS_DIKERJAKAN = new Set(['menunggu_izin', 'berjalan', 'dikerjakan_lutfi']);
+export const sedangDikerjakan = (t) => Boolean(t) && STATUS_DIKERJAKAN.has(t.status);
+export const waktuTerakhir = (t) => Math.max(Number(t?.selesai) || 0, Number(t?.sejak) || 0);
+const tingkatDikerjakan = (t) => (t.status === 'menunggu_izin' ? 0 : t.status === 'berjalan' && t.dicobaUlang ? 1 : t.status === 'berjalan' ? 2 : 3);
+const STATUS_AKHIR = new Set(['selesai', 'gagal', 'belum_pasti', 'setengah', 'batal', 'berhenti']);
+
+export function bandingTugas(a, b) {
+  const ja = sedangDikerjakan(a); const jb = sedangDikerjakan(b);
+  if (ja !== jb) return ja ? -1 : 1;
+  if (ja) { const d = tingkatDikerjakan(a) - tingkatDikerjakan(b); if (d) return d; }
+  return waktuTerakhir(b) - waktuTerakhir(a);
+}
+
+export const JUDUL_LAIN = 'Tugas lainnya, terbaru di atas';
+
+// Hasil: { jalan: [...sedang dikerjakan], lain: [...sisanya, terbaru dulu] }.
+// `maksSelesai` (opsional): batasi jumlah tugas yang sudah berakhir di `lain` (yang masih menunggu giliran tidak dibuang).
+export function urutkanTugas(tugas = [], { maksSelesai = Infinity } = {}) {
+  const semua = (Array.isArray(tugas) ? tugas : []).filter((t) => t && typeof t === 'object').sort(bandingTugas);
+  const jalan = semua.filter(sedangDikerjakan);
+  let akhir = 0;
+  const lain = semua.filter((t) => !sedangDikerjakan(t) && (!STATUS_AKHIR.has(t.status) || ++akhir <= maksSelesai));
+  return { jalan, lain };
+}
+
 // Warna label: [warna latar/garis (angka), warna teks (css)]
 const WARNA = {
   hijau: [0x4fd17f, '#8be3a8'],
