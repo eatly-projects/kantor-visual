@@ -1,11 +1,13 @@
-// Cek tampilan website online di lebar HP (375), tablet (768), dan desktop (1440) dengan Playwright.
+// Cek tampilan website online di HP tegak (375x812), HP diputar (812x375), tablet (768), dan desktop (1440) dengan Playwright.
 // Memakai hasil "npm run build:web" (folder dist/), fungsi api/ asli, dan Supabase PALSU di memori
 // (tidak menyentuh database sungguhan). Isi papan diambil dari papan tugas Asisten yang asli (hanya-baca),
 // disaring dengan aturan yang sama seperti pengirim papan.
 // Tampilan utama = adegan kantor + papan HUD (sama seperti lokal); daftar kartu di lembar "Lihat daftar".
-// Hasil: tangkapan layar di bukti/web/ (folder ini tidak ikut ke git) + laporan masalah di terminal.
+// Juga diperiksa: adegan memenuhi layar (tanpa ruang kosong), papan HUD terbuka sejak awal, tombol "Layar penuh",
+// petunjuk "Tambah ke Layar Utama" di iPhone, dan manifest untuk layar utama HP.
+// Hasil: tangkapan layar di bukti/<folder>/ (bawaan bukti/web, folder ini tidak ikut ke git) + laporan masalah di terminal.
 //
-// Jalankan: npm run build:web && node skrip/cek-web.js
+// Jalankan: npm run build:web && node skrip/cek-web.js [nama-folder-bukti]
 
 import fs from 'node:fs';
 import path from 'node:path';
@@ -19,7 +21,7 @@ import { muatConfig } from '../server/ruangan.js';
 import { papanUntukWeb } from '../server/papan-web.js';
 
 const akar = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
-const folderBukti = path.join(akar, 'bukti', 'web');
+const folderBukti = path.join(akar, 'bukti', (process.argv[2] || 'web').replace(/[^\w-]/g, ''));
 fs.mkdirSync(folderBukti, { recursive: true });
 const SANDI = `uji-${crypto.randomBytes(12).toString('base64url')}`; // acak, tidak tertulis di mana pun
 
@@ -37,7 +39,8 @@ sb.tabel.papan.push({ id: 'utama', isi, diperbarui: kini(), detak: kini(), waktu
 const srv = buatServerUji({ folderStatis: path.join(akar, 'dist') });
 const alamat = await srv.mulai();
 
-const browser = await chromium.launch({ args: ['--use-angle=swiftshader', '--enable-unsafe-swiftshader'] });
+const bukaBrowser = () => chromium.launch({ args: ['--use-angle=swiftshader', '--enable-unsafe-swiftshader'] });
+let browser = await bukaBrowser();
 const masalah = [];
 
 // tangkapan layar kadang gagal sesaat di peramban tanpa layar: coba sampai 3 kali
@@ -73,33 +76,91 @@ async function periksaHud(page, nama) {
   for (const t of keluar) masalah.push(`${nama}: teks papan keluar dari layar "${t}"`);
 }
 
-for (const [lebar, tinggi] of [[375, 812], [768, 1024], [1440, 900]]) {
-  const ctx = await browser.newContext({ viewport: { width: lebar, height: tinggi }, deviceScaleFactor: 1 });
+// adegan harus memenuhi layar: kanvas menempel di kiri, kanan, dan bawah; di atasnya hanya bilah atas yang ringkas
+async function periksaPenuh(page, nama, { maksBilah }) {
+  const u = await page.evaluate(() => {
+    const r = document.getElementById('kanvas').getBoundingClientRect();
+    const c = document.querySelector('#kanvas canvas')?.getBoundingClientRect();
+    return { r: { x: r.x, y: r.y, w: r.width, h: r.height, kanan: r.right, bawah: r.bottom }, c: c && { w: c.width, h: c.height }, W: innerWidth, H: innerHeight, bilah: document.getElementById('bilah').getBoundingClientRect().height };
+  });
+  if (u.r.x > 0.5 || Math.abs(u.r.kanan - u.W) > 0.5 || Math.abs(u.r.bawah - u.H) > 0.5) masalah.push(`${nama}: adegan tidak memenuhi layar (${JSON.stringify(u.r)})`);
+  if (!u.c || Math.abs(u.c.w - u.r.w) > 1 || Math.abs(u.c.h - u.r.h) > 1) masalah.push(`${nama}: kanvas tidak mengikuti ukuran layar (${JSON.stringify(u.c)} vs ${u.r.w}x${u.r.h})`);
+  if (u.bilah > maksBilah) masalah.push(`${nama}: bilah atas terlalu tinggi (${Math.round(u.bilah)}px, batas ${maksBilah}px)`);
+  return u;
+}
+
+const UKURAN = [[375, 812, '375-tegak'], [812, 375, '812-mendatar'], [768, 1024, '768'], [1440, 900, '1440'], [320, 640, '320-tegak-kecil']];
+// CEK_UKURAN=1440,375-tegak  -> hanya ukuran itu (untuk mencari masalah satu ukuran)
+const saja = (process.env.CEK_UKURAN || '').split(',').filter(Boolean);
+for (const [lebar, tinggi, nama] of UKURAN.filter((u) => !saja.length || saja.includes(u[2]))) {
+  const hp = lebar <= 600 || tinggi <= 500;
+  // browser baru per ukuran: setelah uji layar penuh, peramban tanpa layar kadang memperlambat halaman berikutnya
+  await browser.close();
+  browser = await bukaBrowser();
+  const ctx = await browser.newContext({ viewport: { width: lebar, height: tinggi }, deviceScaleFactor: 1, hasTouch: hp, isMobile: hp });
   const page = await ctx.newPage();
-  page.on('pageerror', (e) => masalah.push(`${lebar}px: galat di halaman: ${e.message}`));
+  page.on('pageerror', (e) => masalah.push(`${nama}: galat di halaman: ${e.message}`));
   await page.goto(alamat);
   await page.waitForSelector('#form-masuk');
-  await foto(page, { path: path.join(folderBukti, `${lebar}-1-masuk.png`) });
-  await periksaLayout(page, `${lebar}px masuk`);
+  await foto(page, { path: path.join(folderBukti, `${nama}-1-masuk.png`) });
+  await periksaLayout(page, `${nama} masuk`);
 
-  // sandi salah dulu
+  // sandi salah dulu (hanya di 4 ukuran pertama: server mengunci akun setelah 5 kali salah dalam 15 menit)
   await page.fill('#email', 'martin@boomboo.id');
-  await page.fill('#sandi', 'salah-sekali-ini');
-  await page.click('#tombol-masuk');
-  await page.waitForFunction(() => document.getElementById('galat')?.textContent.includes('salah'));
+  if (UKURAN.findIndex((u) => u[2] === nama) < 4) {
+    await page.fill('#sandi', 'salah-sekali-ini');
+    await page.click('#tombol-masuk');
+    await page.waitForFunction(() => document.getElementById('galat')?.textContent.includes('salah'));
+  }
   // tombol lihat sandi
   await page.fill('#sandi', SANDI);
   await page.click('#lihat-sandi');
   if (await page.getAttribute('#sandi', 'type') !== 'text') masalah.push(`${lebar}px: tombol Lihat tidak memperlihatkan sandi`);
   await page.click('#tombol-masuk');
   // tampilan utama = adegan kantor + papan HUD di semua lebar layar
+  const t0 = Date.now();
   const adaKanvas = await page.waitForSelector('#kanvas canvas', { timeout: 20000 }).then(() => true).catch(() => false);
-  if (!adaKanvas) masalah.push(`${lebar}px: adegan kantor tidak muncul`);
-  await page.waitForFunction(() => window.__kantor?.siap && window.__hud, null, { timeout: 15000 }).catch(() => masalah.push(`${lebar}px: adegan belum siap`));
+  console.log(`${nama}: kanvas ${Date.now() - t0} ms`);
+  if (!adaKanvas) masalah.push(`${nama}: adegan kantor tidak muncul`);
+  await page.waitForFunction(() => window.__kantor?.siap && window.__hud, null, { timeout: 15000 }).catch(() => masalah.push(`${nama}: adegan belum siap`));
   await page.waitForTimeout(3500); // tim berjalan masuk ke ruangan
-  await foto(page, { path: path.join(folderBukti, `${lebar}-2-adegan.png`) });
-  await periksaLayout(page, `${lebar}px adegan`);
-  await periksaHud(page, `${lebar}px adegan`);
+  await foto(page, { path: path.join(folderBukti, `${nama}-2-adegan.png`) });
+  await periksaLayout(page, `${nama} adegan`);
+  await periksaHud(page, `${nama} adegan`);
+  await periksaPenuh(page, `${nama} adegan`, { maksBilah: hp ? 50 : 140 });
+  // papan HUD terbuka sejak awal di semua layar (bukan laci tertutup)
+  if (!(await page.evaluate(() => window.__hud.terbuka()))) masalah.push(`${nama}: papan HUD tidak terbuka sejak awal`);
+  const letak = await page.evaluate(() => ({ k: window.__hud.kotakPapan(), r: document.getElementById('kanvas').getBoundingClientRect().toJSON() }));
+  const diBawah = letak.k.y > letak.r.height * 0.3 && Math.abs(letak.k.x + letak.k.w / 2 - letak.r.width / 2) < 2; // di tengah bawah
+  if (tinggi > lebar && !diBawah) masalah.push(`${nama}: layar tegak, papan HUD seharusnya di bawah`);
+  if (lebar > tinggi && (diBawah || letak.k.x < letak.r.width * 0.5)) masalah.push(`${nama}: layar mendatar, papan HUD seharusnya di kanan`);
+  if (hp) {
+    // HP: tombol kamera (Seluruh lantai, Ruang Asisten, -, +) muat satu baris
+    const tb = await page.evaluate(() => ['Seluruh lantai', 'Ruang Asisten', '−', '+'].map((l) => window.__hud.tombol(l)));
+    if (tb.some((t) => !t)) masalah.push(`${nama}: tombol kamera ringkas tidak lengkap`);
+    else if (new Set(tb.map((t) => Math.round(t.y))).size !== 1) masalah.push(`${nama}: tombol kamera tidak satu baris`);
+  }
+  // tombol "Layar penuh" (Fullscreen API): seluruh halaman jadi penuh, adegan ikut menyesuaikan
+  if (lebar <= 600) await page.click('#tombol-menu');
+  if (lebar <= 600) await foto(page, { path: path.join(folderBukti, `${nama}-2b-menu.png`) });
+  const tPenuh = page.locator('#tombol-layar-penuh');
+  if (!(await tPenuh.isVisible())) masalah.push(`${nama}: tombol Layar penuh tidak terlihat`);
+  else {
+    await tPenuh.click();
+    const masuk = await page.waitForFunction(() => Boolean(document.fullscreenElement), null, { timeout: 5000 }).then(() => true).catch(() => false);
+    if (!masuk) masalah.push(`${nama}: tombol Layar penuh tidak membuat halaman penuh`);
+    else {
+      await page.waitForTimeout(800);
+      const label = await tPenuh.textContent();
+      if (label !== 'Keluar layar penuh') masalah.push(`${nama}: label tombol saat layar penuh "${label}"`);
+      await foto(page, { path: path.join(folderBukti, `${nama}-2c-layar-penuh.png`) });
+      await periksaPenuh(page, `${nama} layar penuh`, { maksBilah: hp ? 50 : 140 });
+      await periksaHud(page, `${nama} layar penuh`);
+      await page.evaluate(() => document.exitFullscreen());
+      await page.waitForFunction(() => !document.fullscreenElement, null, { timeout: 5000 }).catch(() => masalah.push(`${nama}: tidak bisa keluar dari layar penuh`));
+      await page.waitForTimeout(500);
+    }
+  }
   if (lebar === 375) {
     // laci papan di bawah: tertutup bawaan, ditarik ke atas = terbuka
     await page.evaluate(() => window.__hud.buka(false));
@@ -111,17 +172,18 @@ for (const [lebar, tinggi] of [[375, 812], [768, 1024], [1440, 900]]) {
     await page.mouse.up();
     await page.waitForTimeout(600);
     if (!(await page.evaluate(() => window.__hud.terbuka()))) masalah.push('375px: laci papan tidak terbuka saat ditarik ke atas');
-    await foto(page, { path: path.join(folderBukti, '375-3-laci-terbuka.png') });
+    await foto(page, { path: path.join(folderBukti, `${nama}-3-laci-ditarik.png`) });
     await periksaHud(page, '375px laci terbuka');
   }
   // lembar sekunder "Lihat daftar"
+  if (lebar <= 600) await page.click('#tombol-menu');
   await page.click('#tombol-daftar');
   await page.waitForSelector('#lembar:not([hidden]) #ringkasan .angka');
   await page.waitForTimeout(400);
-  await foto(page, { path: path.join(folderBukti, `${lebar}-4-daftar.png`) });
-  await periksaLayout(page, `${lebar}px daftar`);
+  await foto(page, { path: path.join(folderBukti, `${nama}-4-daftar.png`) });
+  await periksaLayout(page, `${nama} daftar`);
   await page.keyboard.press('Escape');
-  if (!(await page.$('#lembar[hidden]'))) masalah.push(`${lebar}px: lembar daftar tidak tertutup dengan Esc`);
+  if (!(await page.$('#lembar[hidden]'))) masalah.push(`${nama}: lembar daftar tidak tertutup dengan Esc`);
   // ubah papan di "database" -> adegan dan daftar berubah sendiri tanpa muat ulang
   await page.evaluate(() => window.__hud.buka(true));
   sb.tabel.papan[0].isi = { ...isi, tugas: [{ judul: 'Tugas uji berubah sendiri', proyek: 'Absensi', ruangan: 'absensi', namaRuangan: 'Absensi', status: 'berjalan', sejak: Date.now(), pelaksana: 'pekerja Absensi', peminta: 'Lutfi' }, ...isi.tugas] };
@@ -130,9 +192,61 @@ for (const [lebar, tinggi] of [[375, 812], [768, 1024], [1440, 900]]) {
   // di HP/tablet tugas baru bisa berada di bawah gulir panel, jadi teks HUD hanya dicek di desktop
   const berubah = await page.waitForFunction((cekHud) => document.getElementById('tugas').textContent.includes('Tugas uji berubah sendiri')
     && (!cekHud || window.__hud.kotakTeks().some((t) => t.teks.includes('Tugas uji berubah sendiri'))), lebar >= 1024, { timeout: 8000 }).then(() => true).catch(() => false);
-  if (!berubah) masalah.push(`${lebar}px: papan tidak berubah sendiri dalam 8 detik`);
+  if (!berubah) masalah.push(`${nama}: papan tidak berubah sendiri dalam 8 detik`);
   sb.tabel.papan[0].isi = isi;
   await ctx.close();
+}
+
+// iPhone (Safari tidak mendukung layar penuh): tombol berubah jadi petunjuk "Tambah ke Layar Utama"
+{
+  const ctx = await browser.newContext({
+    viewport: { width: 390, height: 844 }, deviceScaleFactor: 1, hasTouch: true, isMobile: true,
+    userAgent: 'Mozilla/5.0 (iPhone; CPU iPhone OS 18_0 like Mac OS X) AppleWebKit/605.1.15 (KHTML, like Gecko) Version/18.0 Mobile/15E148 Safari/604.1',
+  });
+  await ctx.addInitScript(() => {
+    Object.defineProperty(Document.prototype, 'fullscreenEnabled', { get: () => false });
+    Object.defineProperty(Document.prototype, 'webkitFullscreenEnabled', { get: () => false });
+    Element.prototype.requestFullscreen = undefined;
+    Element.prototype.webkitRequestFullscreen = undefined;
+  });
+  const page = await ctx.newPage();
+  page.on('pageerror', (e) => masalah.push(`iPhone: galat di halaman: ${e.message}`));
+  await page.goto(alamat);
+  await page.fill('#email', 'martin@boomboo.id');
+  await page.fill('#sandi', SANDI);
+  await page.click('#tombol-masuk');
+  await page.waitForFunction(() => window.__kantor?.siap && window.__hud, null, { timeout: 20000 }).catch(() => masalah.push('iPhone: adegan belum siap'));
+  await page.waitForTimeout(2500);
+  await periksaPenuh(page, 'iPhone 390', { maksBilah: 50 });
+  await page.click('#tombol-menu');
+  const label = await page.textContent('#tombol-layar-penuh');
+  if (!(await page.isVisible('#tombol-layar-penuh')) || label !== 'Tampil penuh') masalah.push(`iPhone: tombol petunjuk layar penuh tidak tampil ("${label}")`);
+  else {
+    await page.click('#tombol-layar-penuh');
+    await page.waitForSelector('#petunjuk-layar:not([hidden])', { timeout: 3000 }).catch(() => masalah.push('iPhone: petunjuk Tambah ke Layar Utama tidak muncul'));
+    await foto(page, { path: path.join(folderBukti, 'iphone-390-petunjuk-layar-utama.png') });
+    await periksaLayout(page, 'iPhone petunjuk');
+    await page.click('#tutup-petunjuk');
+    if (!(await page.$('#petunjuk-layar[hidden]'))) masalah.push('iPhone: petunjuk tidak bisa ditutup');
+  }
+  await ctx.close();
+}
+
+// manifest layar utama HP: tampil penuh, ikon bisa diunduh
+{
+  const r = await fetch(new URL('/manifest.webmanifest', alamat));
+  let m = null;
+  try { m = await r.json(); } catch { /* dicatat di bawah */ }
+  if (!m) masalah.push('manifest.webmanifest tidak terbaca');
+  else {
+    if (m.display !== 'fullscreen' || !(m.display_override || []).includes('standalone')) masalah.push('manifest: display bukan fullscreen (dengan cadangan standalone)');
+    for (const ikon of m.icons || []) {
+      const ri = await fetch(new URL(ikon.src, alamat));
+      if (ri.status !== 200) masalah.push(`manifest: ikon ${ikon.src} tidak ada`);
+    }
+  }
+  const html = await (await fetch(alamat)).text();
+  if (!html.includes('viewport-fit=cover') || !html.includes('rel="manifest"')) masalah.push('halaman: viewport-fit=cover / link manifest tidak ada');
 }
 
 // kantor mati + tidak punya akses (lebar HP)

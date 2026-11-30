@@ -1,0 +1,18 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 512 512">
+  <!-- Ikon Kantor Digital: gedung kantor dengan jendela menyala, latar biru gelap, aksen emas -->
+  <rect width="512" height="512" rx="112" fill="#121726"/>
+  <rect x="136" y="112" width="240" height="300" rx="14" fill="#1f2740" stroke="#c9a45c" stroke-width="14"/>
+  <g fill="#e8c987">
+    <rect x="172" y="152" width="44" height="40" rx="6"/>
+    <rect x="234" y="152" width="44" height="40" rx="6"/>
+    <rect x="296" y="152" width="44" height="40" rx="6" opacity="0.45"/>
+    <rect x="172" y="214" width="44" height="40" rx="6" opacity="0.45"/>
+    <rect x="234" y="214" width="44" height="40" rx="6"/>
+    <rect x="296" y="214" width="44" height="40" rx="6"/>
+    <rect x="172" y="276" width="44" height="40" rx="6"/>
+    <rect x="234" y="276" width="44" height="40" rx="6" opacity="0.45"/>
+    <rect x="296" y="276" width="44" height="40" rx="6"/>
+  </g>
+  <rect x="226" y="340" width="60" height="72" rx="6" fill="#c9a45c"/>
+  <rect x="104" y="404" width="304" height="16" rx="8" fill="#c9a45c"/>
+</svg>

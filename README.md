@@ -272,10 +272,17 @@ Website untuk Pak Martin, Lutfi, dan Keisha: papan tugas realtime dari HP/laptop
   browser mendapat token 1 jam ber-role `kantor_visual_penonton` (hanya boleh membaca papan) untuk Supabase Realtime;
   kalau tidak, papan diambil lewat `/api/papan` tiap 3 detik.
 - `web.html` + `src/web/` (`npm run build:web`): halaman masuk, lalu tampilan UTAMA = adegan kantor Phaser lengkap
-  dengan papan HUD-nya, sama seperti tampilan lokal, di semua layar. Layar lebar: papan di kanan. HP dan tablet tegak:
-  papan jadi laci bawah (ketuk atau tarik ke atas untuk membuka). Bilah atas menampilkan "Kantor menyala/mati"; pita
-  merah "Kantor sedang mati sejak …" kalau detak berhenti. Tombol "Lihat daftar" membuka lembar kartu (ringkasan angka,
-  status per project, daftar tugas).
+  dengan papan HUD-nya, sama seperti tampilan lokal, di semua layar. Layar mendatar (termasuk HP diputar): papan di
+  kanan. HP dan tablet tegak: papan di bawah, terbuka sejak awal (bisa dilipat dengan ketuk/tarik ke bawah). Adegan
+  memenuhi seluruh layar (`100dvh`, `viewport-fit=cover` + jarak aman poni). Di HP bilah atas ringkas dan gelap:
+  judul + "Kantor menyala/mati" + tombol "Menu" (isi: Layar penuh, Lihat daftar, Keluar). Pita merah "Kantor sedang
+  mati sejak …" kalau detak berhenti. Tombol "Lihat daftar" membuka lembar kartu (ringkasan angka, status per project,
+  daftar tugas).
+- Layar penuh (30 Nov): tombol "Layar penuh" di bilah atas membuat seluruh halaman penuh (Fullscreen API, juga awalan
+  webkit). iPhone tidak mendukungnya: tombolnya jadi "Tampil penuh" yang membuka petunjuk "Tambah ke Layar Utama".
+  `public/manifest.webmanifest` (`display: fullscreen`, cadangan `standalone`) + ikon `public/ikon/` (dibuat ulang
+  dengan `node skrip/buat-ikon.js`): dibuka dari ikon layar utama HP, website tampil penuh tanpa bilah browser.
+  Cek otomatis: `npm run build:web && node skrip/cek-web.js hp-penuh` (HP tegak/mendatar, tablet, desktop, iPhone).
 - Pratinjau lokal (tanpa Supabase/Vercel/akun): `npm run pratinjau:web` lalu buka http://localhost:5196. Datanya
   langsung dari `asisten/data/papan.json`, disaring sama seperti versi online. Berhenti: Ctrl+C.
 - `skrip/akun.js` (`npm run akun`): mengatur akun; kata sandi diketik Lutfi sendiri (tersembunyi) atau dibuatkan

@@ -12,9 +12,42 @@ const akar = document.getElementById('aplikasi');
 let sumber = null;
 let timerJam = null;
 let kantor = null; // adegan Phaser (dimuat belakangan)
+let pengendali = null; // AbortController: pendengar dokumen milik halaman papan dilepas saat halaman ganti
+
+// warna bilah browser HP: putih di layar masuk, gelap (sewarna adegan kantor) di halaman papan
+function warnaBilahBrowser(warna) {
+  document.querySelector('meta[name="theme-color"]')?.setAttribute('content', warna);
+}
+
+// ---------- layar penuh ----------
+// Fullscreen API (dengan awalan webkit untuk Safari lama). Yang dibuat penuh = seluruh halaman, jadi bilah atas,
+// "Lihat daftar", dan "Keluar" tetap bisa dipakai. iPhone tidak mendukungnya: diganti petunjuk "Tambah ke Layar Utama".
+const akarDok = document.documentElement;
+function bisaLayarPenuh() {
+  return Boolean((akarDok.requestFullscreen || akarDok.webkitRequestFullscreen) && (document.fullscreenEnabled || document.webkitFullscreenEnabled));
+}
+function sedangLayarPenuh() {
+  return Boolean(document.fullscreenElement || document.webkitFullscreenElement);
+}
+function terbukaDariLayarUtama() {
+  try {
+    return window.matchMedia('(display-mode: fullscreen), (display-mode: standalone)').matches || navigator.standalone === true;
+  } catch { return false; }
+}
+function perangkatApple() {
+  return /iPhone|iPad|iPod/.test(navigator.userAgent) || (navigator.platform === 'MacIntel' && navigator.maxTouchPoints > 1);
+}
+async function aturLayarPenuh() {
+  try {
+    if (sedangLayarPenuh()) await (document.exitFullscreen || document.webkitExitFullscreen).call(document);
+    else await (akarDok.requestFullscreen || akarDok.webkitRequestFullscreen).call(akarDok, { navigationUI: 'hide' });
+  } catch { /* browser menolak: tidak apa-apa, tetap tampilan biasa */ }
+}
 
 
 function bersihkan() {
+  if (pengendali) pengendali.abort();
+  pengendali = null;
   if (sumber) sumber.hentikan();
   sumber = null;
   clearInterval(timerJam);
@@ -24,6 +57,7 @@ function bersihkan() {
 // ---------- layar sederhana ----------
 function layarPesan(judul, isi, { tombol, aksi } = {}) {
   bersihkan();
+  warnaBilahBrowser('#ffffff');
   akar.innerHTML = `<div class="layar-tengah"><div class="kartu-masuk">
     <p class="merek">Kantor Digital</p>
     <h1>${esc(judul)}</h1><p class="redup">${esc(isi)}</p>
@@ -38,6 +72,7 @@ function layarTanpaAkses() {
 
 function layarMasuk(pesanAwal = '') {
   bersihkan();
+  warnaBilahBrowser('#ffffff');
   akar.innerHTML = `<div class="layar-tengah"><form class="kartu-masuk" id="form-masuk" novalidate>
     <p class="merek">Kantor Digital</p>
     <h1>Masuk</h1>
@@ -91,17 +126,24 @@ function kerangkaMemuat() {
 
 function bukaPapan(sesi) {
   bersihkan();
+  pengendali = new AbortController();
+  const { signal } = pengendali;
+  warnaBilahBrowser('#121726');
   const p = sesi.pengguna || {};
   const k = kerangkaMemuat();
+  // HP: bilah atas ringkas satu baris (judul + status + "Menu"); tombol lain ada di dalam menu.
+  // Tablet dan desktop: tombol tampil berderet seperti biasa.
   akar.innerHTML = `<div class="web-penuh">
-    <header class="bilah">
+    <header class="bilah" id="bilah">
       <div class="bilah-kiri">
         <h1>Kantor Digital</h1>
         <span class="pil-status pil-abu" id="status-kantor">Menyambung…</span>
-        ${sesi.pratinjau ? '<span class="pil-status pil-ungu">Pratinjau lokal</span>' : ''}
+        ${sesi.pratinjau ? '<span class="pil-status pil-ungu pil-pratinjau">Pratinjau lokal</span>' : ''}
       </div>
-      <div class="bilah-kanan">
+      <button type="button" class="tombol tombol-menu" id="tombol-menu" aria-controls="menu-bilah" aria-expanded="false">Menu</button>
+      <div class="bilah-kanan" id="menu-bilah">
         <span class="nama-pengguna">Masuk sebagai <strong>${esc(p.nama || p.email || '')}</strong></span>
+        <button type="button" class="tombol tombol-emas" id="tombol-layar-penuh" hidden>Layar penuh</button>
         <button type="button" class="tombol" id="tombol-daftar" aria-controls="lembar" aria-expanded="false">Lihat daftar</button>
         <button type="button" class="tombol" id="tombol-keluar">Keluar</button>
       </div>
@@ -128,7 +170,62 @@ function bukaPapan(sesi) {
         <p class="kaki redup">Semua jam memakai Waktu Indonesia Barat (WIB).</p>
       </section>
     </div>
+    <div class="lembar petunjuk-layar" id="petunjuk-layar" hidden>
+      <div class="lembar-latar" id="petunjuk-latar"></div>
+      <section class="kotak-petunjuk" role="dialog" aria-modal="true" aria-labelledby="judul-petunjuk">
+        <h2 id="judul-petunjuk">Tampil penuh di iPhone</h2>
+        <p class="redup">Browser iPhone belum bisa langsung layar penuh. Caranya lewat ikon di layar utama:</p>
+        <ol>
+          <li>Ketuk tombol <strong>Bagikan</strong> di Safari (kotak dengan panah ke atas).</li>
+          <li>Pilih <strong>Tambah ke Layar Utama</strong>, lalu ketuk <strong>Tambah</strong>.</li>
+          <li>Buka <strong>Kantor Digital</strong> dari ikon baru itu. Tampilannya penuh tanpa bilah browser.</li>
+        </ol>
+        <button type="button" class="tombol utama lebar" id="tutup-petunjuk">Mengerti</button>
+      </section>
+    </div>
   </div>`;
+
+  // menu bilah atas (HP)
+  const bilah = document.getElementById('bilah');
+  const tombolMenu = document.getElementById('tombol-menu');
+  const aturMenu = (buka) => {
+    bilah.classList.toggle('menu-terbuka', buka);
+    tombolMenu.setAttribute('aria-expanded', String(buka));
+  };
+  tombolMenu.addEventListener('click', () => aturMenu(!bilah.classList.contains('menu-terbuka')));
+  document.getElementById('menu-bilah').addEventListener('click', (e) => { if (e.target.closest('button')) aturMenu(false); });
+  document.addEventListener('pointerdown', (e) => { if (!bilah.contains(e.target)) aturMenu(false); }, { signal });
+
+  // tombol layar penuh / petunjuk iPhone
+  const tombolPenuh = document.getElementById('tombol-layar-penuh');
+  const petunjuk = document.getElementById('petunjuk-layar');
+  const aturPetunjuk = (buka) => {
+    petunjuk.hidden = !buka;
+    if (buka) document.getElementById('tutup-petunjuk').focus();
+  };
+  const segarkanTombolPenuh = () => {
+    if (bisaLayarPenuh()) {
+      tombolPenuh.hidden = false;
+      tombolPenuh.textContent = sedangLayarPenuh() ? 'Keluar layar penuh' : 'Layar penuh';
+    } else {
+      // iPhone: tombol membuka petunjuk "Tambah ke Layar Utama" (kecuali sudah dibuka dari ikon layar utama);
+      // browser lain yang tidak bisa layar penuh: tombol disembunyikan
+      tombolPenuh.hidden = !perangkatApple() || terbukaDariLayarUtama();
+      tombolPenuh.textContent = 'Tampil penuh';
+    }
+  };
+  segarkanTombolPenuh();
+  tombolPenuh.addEventListener('click', () => (bisaLayarPenuh() ? aturLayarPenuh() : aturPetunjuk(true)));
+  document.getElementById('tutup-petunjuk').addEventListener('click', () => aturPetunjuk(false));
+  document.getElementById('petunjuk-latar').addEventListener('click', () => aturPetunjuk(false));
+  const saatUkuranBerubah = () => {
+    segarkanTombolPenuh();
+    // adegan Phaser menyesuaikan ukuran layar baru (layar penuh, diputar)
+    setTimeout(() => { try { kantor?.scale.refresh(); } catch { /* abaikan */ } }, 120);
+  };
+  document.addEventListener('fullscreenchange', saatUkuranBerubah, { signal });
+  document.addEventListener('webkitfullscreenchange', saatUkuranBerubah, { signal });
+  window.addEventListener('orientationchange', saatUkuranBerubah, { signal });
 
   document.getElementById('tombol-keluar').addEventListener('click', async (e) => {
     e.currentTarget.disabled = true;
@@ -147,11 +244,12 @@ function bukaPapan(sesi) {
   tombolDaftar.addEventListener('click', () => aturLembar(true));
   document.getElementById('tutup-lembar').addEventListener('click', () => aturLembar(false));
   document.getElementById('lembar-latar').addEventListener('click', () => aturLembar(false));
-  document.addEventListener('keydown', tutupDenganEsc);
-  function tutupDenganEsc(e) {
-    if (!document.body.contains(lembar)) { document.removeEventListener('keydown', tutupDenganEsc); return; }
-    if (e.key === 'Escape' && !lembar.hidden) aturLembar(false);
-  }
+  document.addEventListener('keydown', (e) => {
+    if (e.key !== 'Escape') return;
+    if (!lembar.hidden) aturLembar(false);
+    if (!petunjuk.hidden) aturPetunjuk(false);
+    if (bilah.classList.contains('menu-terbuka')) aturMenu(false);
+  }, { signal });
   tampilkanAdegan();
 
   let baris;

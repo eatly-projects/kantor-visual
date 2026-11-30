@@ -20,7 +20,7 @@ const config = muatConfig(path.join(akar, 'config', 'ruangan.json'));
 const BERKAS_PAPAN = path.join(config.folderAsisten, 'data', 'papan.json');
 const JENIS = {
   '.html': 'text/html; charset=utf-8', '.js': 'text/javascript; charset=utf-8', '.css': 'text/css; charset=utf-8',
-  '.json': 'application/json', '.png': 'image/png', '.svg': 'image/svg+xml', '.webp': 'image/webp', '.woff2': 'font/woff2',
+  '.json': 'application/json', '.webmanifest': 'application/manifest+json', '.png': 'image/png', '.svg': 'image/svg+xml', '.webp': 'image/webp', '.woff2': 'font/woff2',
 };
 
 if (!fs.existsSync(path.join(folderDist, 'index.html'))) {

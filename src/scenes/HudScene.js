@@ -1,6 +1,8 @@
 // Papan kaca-emas di DALAM kanvas: tombol kamera + layar penuh, dan papan "Siapa sedang apa".
 // Scene terpisah di atas kantor, jadi ukurannya tetap walau kamera kantor diperbesar, dan ikut layar penuh.
-// Lebar >= 760 px: papan di kanan atas. Lebih sempit (HP/tablet tegak): papan di bawah, bisa dilipat.
+// Layar mendatar (desktop, tablet tidur, HP diputar): papan di kanan. Layar tegak (HP, tablet berdiri) atau sangat
+// sempit: papan di bawah, bisa dilipat seperti laci. Papan terbuka sejak awal di semua layar (permintaan Lutfi 30 Nov:
+// di HP tampil penuh seperti desktop, bukan laci tertutup kecil).
 
 import Phaser from 'phaser';
 import { toko } from '../lib/toko.js';
@@ -11,7 +13,15 @@ import { labelTugas, labelChat, waktuJelas, lamaMenit, namaModel, urutkanTugas, 
 const EMAS = 0xc9a45c;
 const KACA = 0x141a2b;
 const DPR = Math.max(2, Math.ceil(window.devicePixelRatio || 1));
-const KUNCI_SIMPAN = 'kantor-papan-terbuka';
+const KUNCI_SIMPAN = 'kantor-papan-terbuka-2'; // kunci baru: pilihan lama (laci tertutup) tidak terbawa
+
+// Tata letak papan menurut ukuran layar (dipakai juga untuk uji).
+export function tataLetak(W, H) {
+  const bawah = H > W * 1.1 || W < 520; // tegak atau sangat sempit: papan di bawah
+  const lebar = bawah ? Math.min(W - 24, 560) : Math.min(340, Math.max(240, Math.round(W * 0.3)));
+  const ringkas = W < 520 || H < 500; // HP (tegak atau diputar): tombol kamera dibuat ringkas supaya satu baris
+  return { bawah, lebar, ringkas };
+}
 
 const gaya = (ukuran, warna, ekstra = {}) => ({
   fontFamily: 'system-ui, Segoe UI, sans-serif', fontSize: `${ukuran}px`, color: warna, resolution: DPR, ...ekstra,
@@ -34,9 +44,8 @@ export class HudScene extends Phaser.Scene {
 
   create() {
     const simpan = bacaSimpan();
-    // bawaan: papan samping terbuka di layar lebar; laci bawah (HP, tablet tegak) tertutup supaya kantornya terlihat
-    const sempitAwal = this.scale.width < 760 || this.scale.height > this.scale.width * 1.1;
-    this.terbuka = simpan === null ? !sempitAwal : simpan;
+    // bawaan: papan terbuka di semua layar (HP juga), kecuali orangnya sendiri pernah melipatnya
+    this.terbuka = simpan === null ? true : simpan;
     this.lapis = this.add.container(0, 0);
     this.gambar();
     toko.dengar(() => this.jadwalkan());
@@ -80,26 +89,26 @@ export class HudScene extends Phaser.Scene {
     this.posisiTombol = {};
     const W = this.scale.width;
     const H = this.scale.height;
-    // layar sempit atau tegak (HP, tablet berdiri): papan di bawah; selain itu di kanan
-    const sempit = W < 760 || H > W * 1.1;
-    const lebarPanel = sempit ? Math.min(W - 24, 560) : Math.min(340, Math.round(W * 0.3));
-    const bawahAlat = this.gambarAlat(12, 12, sempit ? W - 24 : W - lebarPanel - 36);
+    // layar tegak (HP, tablet berdiri) atau sangat sempit: papan di bawah; selain itu (termasuk HP diputar) di kanan
+    const { bawah: sempit, lebar: lebarPanel, ringkas } = tataLetak(W, H);
+    const bawahAlat = this.gambarAlat(12, 12, sempit ? W - 24 : W - lebarPanel - 36, ringkas);
     this.gambarPapan({ sempit, lebar: lebarPanel, W, H, bawahAlat });
   }
 
   // ---------- tombol ----------
-  tombol(x, y, label, aksi, utama = false) {
-    const t = this.teks(0, 0, label, gaya(13, '#f3e6c8'));
-    const w = Math.ceil(t.width) + 26;
-    const h = 34;
+  tombol(x, y, label, aksi, utama = false, ringkas = false) {
+    const t = this.teks(0, 0, label, gaya(ringkas ? 12.5 : 13, '#f3e6c8'));
+    const h = ringkas ? 32 : 34;
+    const w = Math.max(h, Math.ceil(t.width) + (ringkas ? 20 : 26)); // tombol "+" / "−" minimal sebesar kotak
+    const r = h / 2;
     const g = this.add.graphics();
     const lukis = (sorot) => {
       g.clear();
-      g.fillStyle(utama ? 0x3a2f18 : KACA, sorot ? 0.98 : 0.86).fillRoundedRect(0, 0, w, h, 17);
-      g.lineStyle(1.5, EMAS, sorot ? 1 : 0.7).strokeRoundedRect(0, 0, w, h, 17);
+      g.fillStyle(utama ? 0x3a2f18 : KACA, sorot ? 0.98 : 0.86).fillRoundedRect(0, 0, w, h, r);
+      g.lineStyle(1.5, EMAS, sorot ? 1 : 0.7).strokeRoundedRect(0, 0, w, h, r);
     };
     lukis(false);
-    t.setPosition(13, Math.round((h - t.height) / 2));
+    t.setPosition(Math.round((w - t.width) / 2), Math.round((h - t.height) / 2));
     const zona = this.add.zone(0, 0, w, h).setOrigin(0).setInteractive({ useHandCursor: true });
     zona.on('pointerover', () => { lukis(true); t.setColor('#ffffff'); });
     zona.on('pointerout', () => { lukis(false); t.setColor('#f3e6c8'); });
@@ -110,15 +119,17 @@ export class HudScene extends Phaser.Scene {
     return { w, h };
   }
 
-  gambarAlat(x0, y0, ruang) {
+  gambarAlat(x0, y0, ruang, ringkas = false) {
     const k = () => window.__kantor;
+    // HP: label lebih pendek (tetap kata utuh) dan tombol perbesar/perkecil berupa "+" / "−" supaya muat satu baris
     const daftar = [
-      ['Lihat seluruh lantai', () => k() && k().lihatSemua()],
+      [ringkas ? 'Seluruh lantai' : 'Lihat seluruh lantai', () => k() && k().lihatSemua()],
       ['Ruang Asisten', () => k() && k().fokus('asisten')],
-      ['− Perkecil', () => k() && k().zoom(1 / 1.3)],
-      ['+ Perbesar', () => k() && k().zoom(1.3)],
+      [ringkas ? '−' : '− Perkecil', () => k() && k().zoom(1 / 1.3)],
+      [ringkas ? '+' : '+ Perbesar', () => k() && k().zoom(1.3)],
     ];
-    if (this.scale.fullscreen.available) {
+    // website online: tombol "Layar penuh" ada di bilah atas halaman (seluruh halaman yang dibuat penuh)
+    if (this.scale.fullscreen.available && toko.mode !== 'web') {
       daftar.push([this.scale.isFullscreen ? 'Keluar layar penuh' : 'Layar penuh', () => {
         if (this.scale.isFullscreen) this.scale.stopFullscreen();
         else this.scale.startFullscreen();
@@ -129,11 +140,11 @@ export class HudScene extends Phaser.Scene {
     let bawah = y0;
     for (const [label, aksi, utama] of daftar) {
       // ukur dulu supaya bisa pindah baris
-      const ukur = this.teks(0, 0, label, gaya(13, '#000'));
-      const w = Math.ceil(ukur.width) + 26;
+      const ukur = this.teks(0, 0, label, gaya(ringkas ? 12.5 : 13, '#000'));
+      const w = Math.max(ringkas ? 32 : 34, Math.ceil(ukur.width) + (ringkas ? 20 : 26));
       ukur.destroy();
-      if (x > x0 && x + w > x0 + ruang) { x = x0; y += 42; }
-      const b = this.tombol(x, y, label, aksi, utama);
+      if (x > x0 && x + w > x0 + ruang) { x = x0; y += ringkas ? 38 : 42; }
+      const b = this.tombol(x, y, label, aksi, utama, ringkas);
       x += b.w + 8;
       bawah = y + b.h;
     }
@@ -143,10 +154,11 @@ export class HudScene extends Phaser.Scene {
   // ---------- papan "Siapa sedang apa" ----------
   gambarPapan({ sempit, lebar, W, H, bawahAlat }) {
     const x = sempit ? Math.round((W - lebar) / 2) : W - lebar - 12;
-    // HP/tablet tegak: papan boleh sampai 60% tinggi layar kalau ada daftar tugas / chat (supaya lebih dari satu baris terlihat)
+    // tablet tegak: papan boleh sampai 60% tinggi layar kalau ada daftar tugas / chat (supaya lebih dari satu baris terlihat);
+    // HP tegak: paling tinggi separuh layar, supaya adegan kantor dan papan sama-sama terlihat
     const pp = toko.papan || {};
     const adaDaftar = (pp.tugas || []).length > 0 || (pp.riset || []).length > 0 || (pp.percakapan || []).length > 0 || Boolean(pp.jeda?.aktif);
-    const maksTinggi = sempit ? Math.round(H * (adaDaftar ? 0.6 : 0.5)) : H - 24;
+    const maksTinggi = sempit ? Math.round(H * (W < 600 ? (adaDaftar ? 0.5 : 0.45) : (adaDaftar ? 0.6 : 0.5))) : H - 24;
     const c = this.add.container(x, 0);
     const isi = [];
     const pad = 14;

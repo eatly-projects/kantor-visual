@@ -10,7 +10,7 @@ import keluar from '../api/keluar.js';
 import papan from '../api/papan.js';
 
 const RUTE = { '/api/masuk': masuk, '/api/sesi': sesi, '/api/keluar': keluar, '/api/papan': papan };
-const JENIS = { '.html': 'text/html; charset=utf-8', '.js': 'text/javascript', '.css': 'text/css', '.json': 'application/json', '.png': 'image/png', '.svg': 'image/svg+xml' };
+const JENIS = { '.html': 'text/html; charset=utf-8', '.js': 'text/javascript', '.css': 'text/css', '.json': 'application/json', '.webmanifest': 'application/manifest+json', '.png': 'image/png', '.svg': 'image/svg+xml' };
 
 export function buatServerUji({ folderStatis } = {}) {
   const server = http.createServer(async (req, res) => {
