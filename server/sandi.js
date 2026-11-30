@@ -48,13 +48,11 @@ export async function cocokSandi(sandi, simpanan) {
 // Sidik pendek dari hash: kalau kata sandi diganti, sesi lama otomatis tidak berlaku.
 export const sidikHash = (simpanan) => crypto.createHash('sha256').update(String(simpanan || '')).digest('base64url').slice(0, 12);
 
-// Aturan kata sandi: minimal 10 huruf, tidak sama dengan email.
-export function periksaSandi(sandi, email = '') {
+// Aturan kata sandi (keputusan Lutfi 30 Nov 2026: tanpa aturan ribet): asal tidak kosong.
+export function periksaSandi(sandi) {
   const s = String(sandi || '');
-  if (s.length < 10) return 'Kata sandi minimal 10 huruf/angka. Saran: gabungkan 3-4 kata acak dengan tanda hubung.';
+  if (!s.trim()) return 'Kata sandi tidak boleh kosong.';
   if (s.length > 200) return 'Kata sandi terlalu panjang (maksimal 200).';
-  if (email && s.toLowerCase().includes(String(email).toLowerCase().split('@')[0]) && s.length < 16) return 'Kata sandi jangan memuat nama email.';
-  if (/^(.)\1+$/.test(s)) return 'Kata sandi jangan satu huruf yang diulang-ulang.';
   return '';
 }
 

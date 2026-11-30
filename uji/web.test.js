@@ -200,7 +200,8 @@ test('hash kata sandi: cocok, salah, rusak', async () => {
   assert.equal(await cocokSandi(SANDI_LAIN, h), false);
   assert.equal(await cocokSandi(acak(), null), false);
   assert.equal(await cocokSandi(acak(), 'bukan-hash'), false);
-  assert.ok(periksaSandi('pendek'));
+  assert.equal(periksaSandi('pendek'), ''); // aturan dilonggarkan Lutfi 30 Nov
+  assert.ok(periksaSandi('   '));
   assert.equal(periksaSandi(SANDI, 'lutfi@boomboo.id'), '');
 });
 
