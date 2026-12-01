@@ -1,6 +1,7 @@
 // Mengubah papan tugas Asisten (data/papan.json) menjadi isi yang BOLEH dikirim ke papan online (Supabase).
 // Aturan privasi (keputusan Lutfi 30 Nov 2026):
-//   - yang dikirim hanya isi papan: tugas, status, nama pelaksana/peminta, keterangan singkat, jeda, riset;
+//   - yang dikirim hanya isi papan: tugas, status, nama pelaksana/peminta, keterangan singkat, jeda, riset, dan
+//     ANGKA izin/pertanyaan yang menunggu Lutfi, janji belum ditepati, pengingat aktif (hanya hitungan, keputusan 1 Des);
 //   - isi chat / daftar percakapan TIDAK dikirim sama sekali;
 //   - folder, kode tugas (T…/L…), dan nama model AI tidak dikirim (istilah teknis / ID mentah);
 //   - semua teks lewat penyaring kredensial + nomor HP + email (server/privasi.js);
@@ -68,5 +69,10 @@ export function papanUntukWeb(config, papanMentah) {
       perkiraanPulih: angkaAtauNull(r.jeda?.perkiraanPulih),
     },
     ruangan,
+    // hanya hitungan (null = Mandor versi lama belum mengirimnya)
+    angka: r.angka ? {
+      izinMenunggu: angkaAtauNull(r.angka.izinMenunggu), pertanyaanMenunggu: angkaAtauNull(r.angka.pertanyaanMenunggu),
+      janjiTerbuka: angkaAtauNull(r.angka.janjiTerbuka), pengingatAktif: angkaAtauNull(r.angka.pengingatAktif),
+    } : null,
   };
 }

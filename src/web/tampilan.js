@@ -59,6 +59,29 @@ export function htmlRingkasan(n) {
   ].join('');
 }
 
+// ---------- yang sedang menunggu (angka dari Mandor: papan.ringkasan) ----------
+// a = { izinMenunggu, pertanyaanMenunggu, janjiTerbuka, pengingatAktif } (angka atau null), atau null kalau belum dikirim.
+export const DAFTAR_MENUNGGU = [
+  { kunci: 'izinMenunggu', pendek: 'izin menunggu Lutfi', panjang: 'Izin pekerjaan menunggu jawaban Lutfi', warna: 'kuning' },
+  { kunci: 'pertanyaanMenunggu', pendek: 'pertanyaan menunggu Lutfi', panjang: 'Pertanyaan menunggu jawaban Lutfi', warna: 'oranye' },
+  { kunci: 'janjiTerbuka', pendek: 'janji belum ditepati', panjang: 'Janji ke orang yang belum ditepati', warna: 'ungu' },
+  { kunci: 'pengingatAktif', pendek: 'pengingat aktif', panjang: 'Pengingat yang masih aktif', warna: 'biru' },
+];
+// Pita di layar utama: hanya yang angkanya lebih dari 0 (semua 0 / belum ada data = pita disembunyikan).
+export function htmlPitaMenunggu(a) {
+  if (!a || typeof a !== 'object') return '';
+  const isi = DAFTAR_MENUNGGU.filter((d) => Number.isFinite(a[d.kunci]) && a[d.kunci] > 0);
+  if (!isi.length) return '';
+  return `<ul class="pita-menunggu" aria-label="Yang sedang menunggu">${isi.map((d) => `<li class="chip-angka ${d.warna}" title="${esc(d.panjang)}"><strong>${a[d.kunci]}</strong> ${esc(d.pendek)}</li>`).join('')}</ul>`;
+}
+// Kartu di "Lihat daftar": keempat angka (0 tetap tampil sebagai 0). Angka yang belum dikirim kantor dikosongkan.
+export function htmlMenunggu(a) {
+  if (!a || typeof a !== 'object') return '<p class="kosong redup">Angka ini belum dikirim oleh komputer kantor.</p>';
+  return `<div class="grid-angka grid-menunggu">${DAFTAR_MENUNGGU.map((d) => (Number.isFinite(a[d.kunci])
+    ? `<div class="angka ${d.warna}"><span class="nilai">${a[d.kunci]}</span><span class="label">${esc(d.panjang)}</span></div>`
+    : `<div class="angka abu"><span class="nilai" aria-hidden="true">&nbsp;</span><span class="label">${esc(d.panjang)}: belum ada data</span></div>`)).join('')}</div>`;
+}
+
 // ---------- kartu tugas ----------
 function teksWaktuTugas(t, kini) {
   if (AKHIR.has(t.status)) {

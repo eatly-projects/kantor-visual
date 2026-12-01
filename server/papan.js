@@ -61,8 +61,18 @@ export function ringkasProyek(config, papan) {
     });
 }
 
+// Hitungan dari Mandor (papan.ringkasan, Asisten lib/papan.js): izin pekerjaan & pertanyaan yang menunggu jawaban Lutfi,
+// janji ke orang yang belum ditepati, pengingat yang masih aktif. HANYA angka (tanpa isi pesan / nama orang).
+// null = Mandor versi lama belum mengirimnya (tampilan mengosongkan, bukan menganggap 0).
+export function ringkasAngka(r) {
+  if (!r || typeof r !== 'object') return null;
+  const n = (v) => (Number.isFinite(v) && v >= 0 ? Math.floor(v) : null);
+  const a = { izinMenunggu: n(r.izin_menunggu), pertanyaanMenunggu: n(r.pertanyaan_menunggu), janjiTerbuka: n(r.janji_terbuka), pengingatAktif: n(r.pengingat_aktif) };
+  return Object.values(a).some((v) => v != null) ? a : null;
+}
+
 export function ringkasPapan(config, papan) {
-  if (!papan || typeof papan !== 'object') return { ada: false, tugas: [], riset: [], percakapan: [], jeda: { aktif: false }, proyek: null };
+  if (!papan || typeof papan !== 'object') return { ada: false, tugas: [], riset: [], percakapan: [], jeda: { aktif: false }, proyek: null, angka: null };
   pasangFolderWorktree(config, papan);
   const tugas = [];
   for (const t of Array.isArray(papan.tugas) ? papan.tugas : []) {
@@ -92,7 +102,7 @@ export function ringkasPapan(config, papan) {
     }));
   const j = papan.jeda && typeof papan.jeda === 'object' ? papan.jeda : {};
   const jeda = { aktif: j.aktif === true, sejak: Date.parse(j.sejak) || null, perkiraanPulih: Date.parse(j.perkiraan_pulih) || null, perkiraanTeks: teks(j.perkiraan_teks, 40) };
-  return { ada: true, waktu: Date.parse(papan.waktu) || Date.now(), tugas, riset, percakapan, jeda, proyek: ringkasProyek(config, papan) };
+  return { ada: true, waktu: Date.parse(papan.waktu) || Date.now(), tugas, riset, percakapan, jeda, proyek: ringkasProyek(config, papan), angka: ringkasAngka(papan.ringkasan) };
 }
 
 // Pantau berkas papan; panggil `padaUbah(ringkasan)` setiap isinya berubah. Tidak pernah melempar galat.

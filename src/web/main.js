@@ -3,7 +3,7 @@
 
 import './web.css';
 import { mintaApi, mulaiSumber } from './sumber.js';
-import { keadaanKantor, htmlKeadaan, htmlRingkasan, hitungRingkasan, htmlDaftarTugas, htmlProyek, htmlJeda, esc } from './tampilan.js';
+import { keadaanKantor, htmlKeadaan, htmlRingkasan, hitungRingkasan, htmlDaftarTugas, htmlProyek, htmlJeda, htmlPitaMenunggu, htmlMenunggu, esc } from './tampilan.js';
 import { tanggalPanjang } from './waktu.js';
 import { pakaiModeWeb, setelPapanWeb, setelSambunganWeb } from '../lib/toko.js';
 
@@ -121,7 +121,8 @@ function layarMasuk(pesanAwal = '') {
 // Daftar kartu (ringkasan, status per project, daftar tugas) ada di lembar sekunder "Lihat daftar".
 function kerangkaMemuat() {
   const kotak = (n, kelas) => Array.from({ length: n }, () => `<div class="kerangka ${kelas}"></div>`).join('');
-  return { ringkasan: kotak(5, 'kerangka-angka'), proyek: kotak(4, 'kerangka-baris'), tugas: `<div class="grid-kartu">${kotak(4, 'kerangka-kartu')}</div>` };
+  return { ringkasan: kotak(5, 'kerangka-angka'), menunggu: `<div class="grid-angka grid-menunggu">${kotak(4, 'kerangka-angka')}</div>`,
+    proyek: kotak(4, 'kerangka-baris'), tugas: `<div class="grid-kartu">${kotak(4, 'kerangka-kartu')}</div>` };
 }
 
 function bukaPapan(sesi) {
@@ -148,6 +149,7 @@ function bukaPapan(sesi) {
         <button type="button" class="tombol" id="tombol-keluar">Keluar</button>
       </div>
     </header>
+    <div id="pita-menunggu"><div class="kerangka kerangka-chip"></div></div>
     <div id="pita"></div>
     <main class="panggung" aria-label="Adegan kantor">
       <div class="kerangka-adegan" id="memuat-adegan"></div>
@@ -163,6 +165,8 @@ function bukaPapan(sesi) {
         <div id="keadaan"><div class="kerangka kerangka-banner"></div></div>
         <div id="jeda"></div>
         <div class="grid-angka" id="ringkasan">${k.ringkasan}</div>
+        <h3 class="sub-judul">Yang sedang menunggu</h3>
+        <div id="menunggu">${k.menunggu}</div>
         <h3 class="sub-judul">Status per project</h3>
         <div id="proyek">${k.proyek}</div>
         <h3 class="sub-judul">Tugas</h3>
@@ -269,6 +273,9 @@ function bukaPapan(sesi) {
     document.getElementById('keadaan').innerHTML = htmlKeadaan(kd, kini);
     document.getElementById('jeda').innerHTML = kd.jenis === 'menyala' ? htmlJeda(isi.jeda, kini) : '';
     document.getElementById('ringkasan').innerHTML = htmlRingkasan(hitungRingkasan(isi.tugas || []));
+    // izin / pertanyaan yang menunggu Lutfi, janji belum ditepati, pengingat aktif (angka dari Mandor)
+    document.getElementById('pita-menunggu').innerHTML = htmlPitaMenunggu(isi.angka);
+    document.getElementById('menunggu').innerHTML = htmlMenunggu(isi.angka);
     document.getElementById('tugas').innerHTML = htmlDaftarTugas(isi, kini);
     document.getElementById('proyek').innerHTML = htmlProyek(isi);
     setelSambunganWeb(kd.jenis === 'menyala' ? 'tersambung' : 'putus');

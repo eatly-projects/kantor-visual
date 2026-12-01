@@ -111,6 +111,10 @@ h1, h2 { font-family: Georgia, 'Times New Roman', serif; font-weight: 600; lette
 .angka.abu { border-top-color: #9aa3b5; } .angka.abu .nilai { color: var(--abu); }
 .angka.hijau { border-top-color: #2fa866; } .angka.hijau .nilai { color: var(--hijau); }
 .angka.merah { border-top-color: #d9473a; } .angka.merah .nilai { color: var(--merah); }
+.angka.oranye { border-top-color: #d9822b; } .angka.oranye .nilai { color: var(--oranye); }
+.angka.ungu { border-top-color: #8a63d2; } .angka.ungu .nilai { color: var(--ungu); }
+.angka.biru { border-top-color: #3d7fd1; } .angka.biru .nilai { color: var(--biru); }
+.lembar .grid-angka.grid-menunggu { grid-template-columns: repeat(2, minmax(0, 1fr)); }
 
 .dua-kolom { display: grid; grid-template-columns: minmax(0, 2fr) minmax(0, 1fr); gap: 0 20px; align-items: start; }
 .kolom-proyek { position: sticky; top: 12px; }
@@ -182,6 +186,17 @@ html:has(.web-penuh), html:has(.web-penuh) body { overflow: hidden; overscroll-b
 .pil-status { font-size: 0.82rem; font-weight: 700; padding: 4px 11px; border-radius: 999px; border: 1px solid; white-space: nowrap; }
 .pil-status.pil-hijau::before { content: ''; display: inline-block; width: 8px; height: 8px; border-radius: 50%; background: #2fa866; margin-right: 6px; vertical-align: 1px; }
 #pita:empty { display: none; }
+/* pita "yang sedang menunggu" di layar utama: izin / pertanyaan menunggu Lutfi, janji, pengingat (hanya yang lebih dari 0) */
+#pita-menunggu:empty { display: none; }
+#pita-menunggu { flex: none; padding: 8px 16px 0; }
+.pita-menunggu { list-style: none; margin: 0; padding: 0; display: flex; flex-wrap: wrap; gap: 6px 8px; }
+.chip-angka { font-size: 0.86rem; line-height: 1.35; padding: 4px 12px; border-radius: 999px; border: 1px solid var(--abu-g); background: var(--abu-l); color: var(--abu); font-weight: 600; }
+.chip-angka strong { font-size: 0.98rem; font-variant-numeric: tabular-nums; margin-right: 2px; }
+.chip-angka.kuning { background: var(--kuning-l); border-color: var(--kuning-g); color: var(--kuning); }
+.chip-angka.oranye { background: var(--oranye-l); border-color: var(--oranye-g); color: var(--oranye); }
+.chip-angka.ungu { background: var(--ungu-l); border-color: var(--ungu-g); color: var(--ungu); }
+.chip-angka.biru { background: var(--biru-l); border-color: var(--biru-g); color: var(--biru); }
+.kerangka-chip { height: 28px; width: min(420px, 100%); border-radius: 999px; }
 #pita { flex: none; padding: 8px 16px 0; }
 #pita .banner { margin-bottom: 8px; }
 .panggung { position: relative; flex: 1 1 auto; min-height: 0; background: var(--gelap); }
@@ -250,6 +265,11 @@ html:has(.web-penuh), html:has(.web-penuh) body { overflow: hidden; overscroll-b
   .lembar .grid-angka { grid-template-columns: repeat(2, minmax(0, 1fr)); }
   #pita { padding: 6px 12px 0; }
   #pita .banner { font-size: 0.88rem; padding: 8px 10px; }
+  #pita-menunggu { padding: 6px 12px 0; }
+  /* HP: dua kolom rapi supaya pita tidak memakan banyak tinggi layar adegan */
+  .pita-menunggu { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 6px; }
+  .chip-angka { font-size: 0.78rem; padding: 4px 10px; border-radius: 12px; }
+  .chip-angka strong { font-size: 0.9rem; }
   .kartu-masuk { padding: 24px 18px; }
 }
 
@@ -274,6 +294,8 @@ html:has(.web-penuh), html:has(.web-penuh) body { overflow: hidden; overscroll-b
   .bilah .nama-pengguna { color: #b9b6c6; }
   .bilah .nama-pengguna strong { color: #f3e6c8; }
   #pita { padding: 6px 12px 0; }
+  #pita-menunggu { padding: 6px 12px 0; }
+  #pita-menunggu .kerangka-chip { background: linear-gradient(90deg, #1a2034 0%, #252d46 50%, #1a2034 100%); background-size: 200% 100%; }
 }
 /* HP tegak: tombol masuk ke "Menu" supaya bilah atas cukup satu baris */
 @media (max-width: 600px) {

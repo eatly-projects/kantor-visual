@@ -12,7 +12,7 @@ import { uraiEnv } from '../server/supabase-rest.js';
 import { hashSandi, cocokSandi, periksaSandi } from '../server/sandi.js';
 import { statusRuangan, urutkanTugas, bandingTugas, waktuTerakhir } from '../src/lib/papan-tugas.js';
 import { waktuWib, waktuLengkap, lamanya, tanggalPanjang } from '../src/web/waktu.js';
-import { keadaanKantor, htmlKartuTugas, htmlDaftarTugas, hitungRingkasan, susunProyek, htmlProyek, htmlKeadaan } from '../src/web/tampilan.js';
+import { keadaanKantor, htmlKartuTugas, htmlDaftarTugas, hitungRingkasan, susunProyek, htmlProyek, htmlKeadaan, htmlPitaMenunggu, htmlMenunggu } from '../src/web/tampilan.js';
 import { buatCookieSesi, bacaCookieSesi, buatTokenRealtime, ROLE_PENONTON } from '../api/_alat.js';
 import { buatSupabasePalsu, KUNCI_PALSU } from './supabase-palsu.js';
 import { buatServerUji } from './server-uji.js';
@@ -75,6 +75,35 @@ test('papan untuk web: tanpa chat, folder, kode, model; project terlarang dibuan
   assert.ok(w.tugas[0].peminta.startsWith('nomor tak dikenal'));
   assert.equal(w.proyek.length, 3);
   assert.deepEqual(w.proyek.find((p) => p.nama === 'Absensi'), { nama: 'Absensi', ruangan: 'absensi', namaRuangan: 'Absensi', aktif: true, sedangBekerja: true, tugasBerjalan: 'Rapikan laporan', jumlahBerjalan: 1 });
+});
+
+// ---------- angka yang sedang menunggu (keputusan Lutfi 1 Des: izin, janji, pengingat tampil di website) ----------
+test('angka menunggu: ringkasan papan ikut dikirim ke website, hanya angka', () => {
+  const papan = { ...contohPapan(), ringkasan: { izin_menunggu: 2, pertanyaan_menunggu: 0, janji_terbuka: 3, pengingat_aktif: 5, rahasia: 'isi pesan' } };
+  const w = papanUntukWeb(config(), papan);
+  assert.deepEqual(w.angka, { izinMenunggu: 2, pertanyaanMenunggu: 0, janjiTerbuka: 3, pengingatAktif: 5 });
+  assert.ok(!JSON.stringify(w).includes('isi pesan'));
+  // Mandor versi lama (tanpa ringkasan) = null, bukan 0
+  assert.equal(papanUntukWeb(config(), contohPapan()).angka, null);
+  // isian aneh: angka negatif / teks = dikosongkan
+  assert.deepEqual(papanUntukWeb(config(), { ...contohPapan(), ringkasan: { izin_menunggu: -1, janji_terbuka: '4', pengingat_aktif: 1 } }).angka,
+    { izinMenunggu: null, pertanyaanMenunggu: null, janjiTerbuka: null, pengingatAktif: 1 });
+});
+
+test('angka menunggu: pita layar utama hanya yang lebih dari 0, kartu daftar menampilkan keempatnya', () => {
+  const a = { izinMenunggu: 2, pertanyaanMenunggu: 0, janjiTerbuka: 1, pengingatAktif: 12 };
+  const pita = htmlPitaMenunggu(a);
+  assert.match(pita, /<strong>2<\/strong> izin menunggu Lutfi/);
+  assert.match(pita, /<strong>1<\/strong> janji belum ditepati/);
+  assert.match(pita, /<strong>12<\/strong> pengingat aktif/);
+  assert.ok(!/pertanyaan/.test(pita), 'yang 0 tidak tampil di pita');
+  assert.equal(htmlPitaMenunggu({ izinMenunggu: 0, pertanyaanMenunggu: 0, janjiTerbuka: 0, pengingatAktif: 0 }), '');
+  assert.equal(htmlPitaMenunggu(null), '');
+  const kartu = htmlMenunggu(a);
+  for (const label of ['Izin pekerjaan menunggu jawaban Lutfi', 'Pertanyaan menunggu jawaban Lutfi', 'Janji ke orang yang belum ditepati', 'Pengingat yang masih aktif']) assert.ok(kartu.includes(label), label);
+  assert.match(kartu, /<span class="nilai">0<\/span><span class="label">Pertanyaan menunggu jawaban Lutfi/);
+  assert.match(htmlMenunggu(null), /belum dikirim oleh komputer kantor/);
+  assert.match(htmlMenunggu({ ...a, janjiTerbuka: null }), /Janji ke orang yang belum ditepati: belum ada data/);
 });
 
 test('daftar project: Mandor lama (tanpa field aktif) = null, berbagai bentuk tugas_berjalan', () => {
