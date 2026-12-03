@@ -255,6 +255,26 @@ Port yang dipakai: **5195** (tampilan) dan **4195** (server kantor). Bukan 4000,
 4. Percakapan antar-project (A ↔ B) sebagai karakter yang berjalan ke ruangan lain.
 5. Suara (opsional): bunyi ketikan, dan tanda bunyi saat menunggu izin.
 
+## Karakter Notulen di tiap ruangan (T174, 3 Des 2026)
+
+Permintaan Lutfi 1 Des: "notulen per project". Program Asisten (`lib/notulen.js`) punya petugas notulen terpisah yang menyapu
+commit SEMUA cabang di semua project tiap 30 menit (siapa mengubah apa, kapan, kenapa) lalu menulis `papan.proyek[].notulen`.
+
+- Tiap ruangan project (dan Ruang Asisten di Lantai Atas) punya **1 karakter Notulen**: rompi hijau tua, tali tanda pengenal,
+  papan klip, berdiri di sudut kanan bawah ruangan dekat tanaman. Tidak ikut rehat kopi, selalu ada walau ruangan gelap.
+- Kalau project di ruangan itu berubah **hari ini**, Notulen membawa ikon kertas di atas kepalanya.
+- **Klik Notulen**: gelembung "Notulen · <ruangan>" berisi perubahan terakhir (kapan, oleh siapa, judulnya), jumlah perubahan hari ini
+  dan 7 hari terakhir, ringkasan harian kalau ditulis AI, dan jumlah berkas yang sedang diubah tapi belum disimpan.
+  Ruangan berisi beberapa project (Kantor Digital = Kantor Visual + Jembatan WA) menampilkan dua yang terbaru.
+- Website "Lihat daftar" → "Status per project": kotak "Catatan notulen" di bawah tiap project.
+- Privasi: kode tugas (T…) dibuang, teks lewat penyaring kredensial / nomor / email, project terlarang dibuang; program bot
+  (Asisten, Jembatan WA) hanya tampil "Program bot diperbarui" (judul commit tidak dikirim dari Asisten).
+- Kode: `server/papan.js` (`ringkasNotulen`), `server/papan-web.js`, `src/lib/papan-tugas.js` (`notulenRuangan`),
+  `src/lib/obrolan.js` (`kalimatNotulen`), `src/scenes/KantorScene.js` (`buatNotulen`), `src/web/tampilan.js` (`htmlNotulen`),
+  aset: `skrip/aset/karakter.js` (resep `notulen`) + `skrip/aset/peta.js` (titik `notulen`).
+- Cek tampilan dengan papan contoh: `KV_PAPAN_UJI=<papan.json berisi notulen> node skrip/cek-web.js notulen` (memotret gelembung
+  Notulen di tiap ukuran layar).
+
 ## Papan tugas online (Vercel + Supabase kantor), 30 Nov 2026
 
 Website untuk Pak Martin, Lutfi, dan Keisha: papan tugas realtime dari HP/laptop mana pun. Cara memasang:

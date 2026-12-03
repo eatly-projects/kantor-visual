@@ -27,7 +27,8 @@ const SANDI = `uji-${crypto.randomBytes(12).toString('base64url')}`; // acak, ti
 
 const config = muatConfig(path.join(akar, 'config', 'ruangan.json'));
 let mentah = {};
-try { mentah = JSON.parse(fs.readFileSync(path.join(config.folderAsisten, 'data', 'papan.json'), 'utf8')); } catch { console.log('papan Asisten tidak terbaca, pakai papan kosong'); }
+// KV_PAPAN_UJI = berkas papan lain (misalnya papan contoh berisi notulen) sebagai pengganti papan Asisten asli.
+try { mentah = JSON.parse(fs.readFileSync(process.env.KV_PAPAN_UJI || path.join(config.folderAsisten, 'data', 'papan.json'), 'utf8')); } catch { console.log('papan Asisten tidak terbaca, pakai papan kosong'); }
 const isi = papanUntukWeb(config, mentah);
 
 const sb = buatSupabasePalsu();
@@ -139,6 +140,21 @@ for (const [lebar, tinggi, nama] of UKURAN.filter((u) => !saja.length || saja.in
     const tb = await page.evaluate(() => ['Seluruh lantai', 'Ruang Asisten', '−', '+'].map((l) => window.__hud.tombol(l)));
     if (tb.some((t) => !t)) masalah.push(`${nama}: tombol kamera ringkas tidak lengkap`);
     else if (new Set(tb.map((t) => Math.round(t.y))).size !== 1) masalah.push(`${nama}: tombol kamera tidak satu baris`);
+  }
+  // T174: satu karakter Notulen di tiap ruangan; diklik = notulen terbaru project itu
+  const jumlahNotulen = await page.evaluate(() => window.__kantor.karakter().filter((k) => k.peran === 'notulen').length);
+  if (jumlahNotulen < 2) masalah.push(`${nama}: karakter Notulen tidak ada di ruangan (${jumlahNotulen})`);
+  const ruangNotulen = (isi.proyek || []).find((p) => p.notulen && p.notulen.terakhir && p.ruangan && p.ruangan !== 'lain' && p.ruangan !== 'asisten')?.ruangan;
+  if (ruangNotulen) {
+    await page.evaluate((r) => window.__kantor.fokus(r), ruangNotulen);
+    await page.waitForTimeout(1200);
+    await page.evaluate((r) => window.__kantor.sapa(r, 'notulen'), ruangNotulen);
+    await page.waitForTimeout(600);
+    const g = await page.evaluate(() => window.__kantor.gelembung());
+    if (!g || !/Notulen/.test(g) || !/Terakhir berubah/.test(g)) masalah.push(`${nama}: gelembung Notulen tidak berisi notulen terbaru (${g})`);
+    await foto(page, { path: path.join(folderBukti, `${nama}-2d-notulen.png`) });
+    await page.evaluate(() => window.__kantor.lihatSemua());
+    await page.waitForTimeout(500);
   }
   // tombol "Layar penuh" (Fullscreen API): seluruh halaman jadi penuh, adegan ikut menyesuaikan
   if (lebar <= 600) await page.click('#tombol-menu');

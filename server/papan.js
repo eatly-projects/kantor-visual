@@ -43,6 +43,20 @@ function jumlahTugasBerjalan(v) {
   return 0;
 }
 
+// Notulen terbaru project (Asisten lib/notulen.js, T174): perubahan nyata dari commit (siapa, kapan, apa) + ringkasan hari
+// terakhir + berkas yang belum disimpan. null kalau tidak ada / Mandor versi lama / mengandung kata terlarang.
+export function ringkasNotulen(n) {
+  if (!n || typeof n !== 'object' || mengandungTerlarang(n)) return null;
+  const r = n.ringkas_hari && typeof n.ringkas_hari === 'object' ? n.ringkas_hari : null;
+  const bulat = (v) => (Number.isFinite(v) && v >= 0 ? Math.floor(v) : 0);
+  const hasil = {
+    terakhir: Date.parse(n.terakhir) || null, judul: teks(n.judul, 140), oleh: teks(n.oleh, 60),
+    hariIni: bulat(n.hari_ini), tujuhHari: bulat(n.tujuh_hari), belumDisimpan: bulat(n.belum_disimpan),
+    ringkasHari: r && typeof r.tanggal === 'string' ? { tanggal: teks(r.tanggal, 10), teks: teks(r.teks, 400), jumlah: bulat(r.jumlah), ai: r.ai === true } : null,
+  };
+  return hasil.terakhir || hasil.belumDisimpan ? hasil : null;
+}
+
 // Status tiap project dari papan.proyek: { nama, aktif, sedang_bekerja, tugas_berjalan, folder } (Mandor gelombang 2).
 // null kalau Mandor versi lama belum menulis daftar project: tampilan memakai perilaku lama (menyala karena sesi/tugas).
 export function ringkasProyek(config, papan) {
@@ -57,6 +71,7 @@ export function ringkasProyek(config, papan) {
         nama: teks(p.nama, 60) || ruang.nama, ruangan: ruang.id, namaRuangan: ruang.nama, aktif: p.aktif === true,
         sedangBekerja: sb === true || (Number.isFinite(sb) && sb > 0) || jumlah > 0,
         tugasBerjalan: teksTugasBerjalan(p.tugas_berjalan), jumlahBerjalan: jumlah,
+        ...(ringkasNotulen(p.notulen) ? { notulen: ringkasNotulen(p.notulen) } : {}),
       };
     });
 }

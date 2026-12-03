@@ -161,7 +161,7 @@ export function susunProyek(isi) {
       const n = hitung((t) => t.proyek === p.nama);
       const keterangan = p.tugasBerjalan || n.berjalan[0] || '';
       const sibuk = Boolean(p.sedangBekerja) || n.berjalan.length > 0;
-      return { nama: p.nama, aktif: p.aktif === true, sibuk, keterangan, ...n };
+      return { nama: p.nama, aktif: p.aktif === true, sibuk, keterangan, ...n, notulen: p.notulen || null };
     });
     const urut = (p) => (p.sibuk ? 0 : p.aktif ? 1 : 2);
     return { dariMandor: true, daftar: semua.sort((a, b) => (urut(a) - urut(b)) || a.nama.localeCompare(b.nama, 'id')) };
@@ -174,7 +174,17 @@ export function susunProyek(isi) {
   return { dariMandor: false, daftar };
 }
 
-export function htmlProyek(isi) {
+// Notulen terbaru project (T174): "Catatan notulen: terakhir berubah hari ini, 10.29 WIB oleh agent Claude: "…"".
+export function htmlNotulen(n, kini = Date.now()) {
+  if (!n || (!n.terakhir && !n.belumDisimpan)) return '';
+  const bagian = [];
+  if (n.terakhir) bagian.push(`terakhir berubah ${waktuWib(n.terakhir, kini)}${n.oleh ? ` oleh ${n.oleh}` : ''}${n.judul ? `: “${n.judul}”` : ''}`);
+  const angka = n.terakhir ? `hari ini ${n.hariIni || 0} perubahan, 7 hari terakhir ${n.tujuhHari || 0}` : '';
+  const kotor = n.belumDisimpan ? `${n.belumDisimpan} berkas sedang diubah, belum disimpan` : '';
+  return `<p class="notulen"><span class="label-notulen">Catatan notulen:</span> ${esc(bagian.join(''))}${angka || kotor ? `<br><span class="redup">${esc([angka, kotor].filter(Boolean).join(' · '))}</span>` : ''}</p>`;
+}
+
+export function htmlProyek(isi, kini = Date.now()) {
   const { dariMandor, daftar } = susunProyek(isi);
   if (!daftar.length) return '<p class="kosong">Belum ada project yang tercatat.</p>';
   return `<ul class="daftar-proyek">${daftar.map((p) => {
@@ -185,6 +195,7 @@ export function htmlProyek(isi) {
       <div class="proyek-atas"><span class="nama">${esc(p.nama)}</span><span class="pil pil-${kelas}">${teks}</span></div>
       ${p.keterangan ? `<p class="sedang">Sedang: ${esc(p.keterangan)}</p>` : ''}
       ${angka ? `<p class="redup">${esc(angka)}</p>` : ''}
+      ${htmlNotulen(p.notulen, kini)}
     </li>`;
   }).join('')}</ul>`;
 }

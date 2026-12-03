@@ -96,6 +96,8 @@ export function buatPeta({ ruangan, tileset, ukuranPerabot }) {
   taruh('sofa-cokelat-samping', PX + 3, 5, { halang: false, biaya: 8 });
   taruh('sofa-cokelat-samping', PX + 6, 5, { halang: false, biaya: 8, balik: true });
   tandai('asisten-sofa', PX + 4, 4, { jenis: 'asisten-santai', hadap: 'bawah', ruang: 'asisten' });
+  // T174: karakter Notulen Ruang Asisten berdiri di samping rak buku
+  tandai('asisten-notulen', PX + 12, 4, { jenis: 'notulen', ruang: 'asisten', hadap: 'bawah' });
   taruh('rak-buku-ganda', PX + 9, 3, { tapak: [PX + 9, 4, 2, 1] });
   taruh('tanaman-besar', PX + 1, 2, { tapak: [PX + 1, 4, 2, 1] });
   taruh('tanaman-besar', PX + PW - 3, 9, { tapak: [PX + PW - 3, 11, 2, 1] });
@@ -241,6 +243,8 @@ export function buatPeta({ ruangan, tileset, ukuranPerabot }) {
     taruh('tempat-sampah', rx + 13, ry + 2, { halang: true, tapak: [rx + 13, ry + 2, 1, 1] });
     tandai(`${r.id}-pintu`, rx + 7, bawah + 1, { jenis: 'pintu', ruang: r.id, hadap: 'atas' });
     tandai(`${r.id}-pintu-dalam`, rx + 7, bawah - 1, { jenis: 'pintu-dalam', ruang: r.id, hadap: 'bawah' });
+    // T174: karakter Notulen berdiri di sudut kanan bawah, di samping tanaman (gelembungnya muat di atas kepala di layar HP)
+    tandai(`${r.id}-notulen`, rx + 13, ry + 9, { jenis: 'notulen', ruang: r.id, hadap: 'bawah' });
     nyala(rx + 5, ry + 4.5, { warna: '#fff1d6', radius: 90, kuat: 0.55, ruang: r.id });
     nyala(rx + 11, ry + 4.5, { warna: '#fff1d6', radius: 90, kuat: 0.55, ruang: r.id });
     daerah.push(kotakDaerah(r.id, r.nama, 'proyek', rx, ry, RUANG_W, RUANG_H));

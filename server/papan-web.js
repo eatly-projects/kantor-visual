@@ -5,7 +5,8 @@
 //   - isi chat / daftar percakapan TIDAK dikirim sama sekali;
 //   - folder, kode tugas (T…/L…), dan nama model AI tidak dikirim (istilah teknis / ID mentah);
 //   - semua teks lewat penyaring kredensial + nomor HP + email (server/privasi.js);
-//   - project terlarang sudah dibuang oleh ringkasPapan (server/saringan.js).
+//   - project terlarang sudah dibuang oleh ringkasPapan (server/saringan.js);
+//   - notulen per project (T174): hanya judul perubahan terakhir, siapa (peran, bukan akun), jam, angka, ringkasan harian.
 
 import { ringkasPapan } from './papan.js';
 import { saringPrivasi } from './privasi.js';
@@ -21,6 +22,16 @@ const bersih = (v, n) => {
 // Kode izin untuk Lutfi ("bales \"izin L44\"") tidak berguna bagi penonton website dan termasuk ID mentah.
 const tanpaKodeIzin = (t) => String(t || '').replace(/\s*\(\s*bal\w*\s+"?izin\s+L\d+"?\s*\)/gi, '').replace(/\s*\(\s*L\d+\s*\)/g, '');
 const angkaAtauNull = (v) => (Number.isFinite(v) ? v : null);
+// Notulen (T174): kode tugas (T…) di judul / ringkasan adalah ID mentah, dibuang untuk penonton website.
+const tanpaKodeTugas = (t) => String(t || '').replace(/\s*\(\s*T\d{1,4}\s*\)/g, '').replace(/\bT\d{1,4}\b\s*:?\s*/g, '').replace(/\s{2,}/g, ' ').trim();
+function notulenWeb(n) {
+  if (!n) return null;
+  return {
+    terakhir: angkaAtauNull(n.terakhir), judul: bersih(tanpaKodeTugas(n.judul), 120), oleh: bersih(tanpaKodeTugas(n.oleh), 60),
+    hariIni: angkaAtauNull(n.hariIni) ?? 0, tujuhHari: angkaAtauNull(n.tujuhHari) ?? 0, belumDisimpan: angkaAtauNull(n.belumDisimpan) ?? 0,
+    ringkasHari: n.ringkasHari ? { tanggal: bersih(n.ringkasHari.tanggal, 10), teks: bersih(tanpaKodeTugas(n.ringkasHari.teks), 300), jumlah: angkaAtauNull(n.ringkasHari.jumlah) ?? 0, ai: n.ringkasHari.ai === true } : null,
+  };
+}
 
 export function papanUntukWeb(config, papanMentah) {
   const r = ringkasPapan(config, papanMentah);
@@ -55,6 +66,7 @@ export function papanUntukWeb(config, papanMentah) {
     nama: bersih(p.nama, 60), ruangan: bersih(p.ruangan, 40), namaRuangan: bersih(p.namaRuangan, 60),
     aktif: p.aktif === true, sedangBekerja: p.sedangBekerja === true,
     tugasBerjalan: bersih(p.tugasBerjalan, 100), jumlahBerjalan: angkaAtauNull(p.jumlahBerjalan) ?? 0,
+    ...(p.notulen ? { notulen: notulenWeb(p.notulen) } : {}),
   })) : null;
   return {
     versi: 1,

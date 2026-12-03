@@ -277,7 +277,7 @@ function bukaPapan(sesi) {
     document.getElementById('pita-menunggu').innerHTML = htmlPitaMenunggu(isi.angka);
     document.getElementById('menunggu').innerHTML = htmlMenunggu(isi.angka);
     document.getElementById('tugas').innerHTML = htmlDaftarTugas(isi, kini);
-    document.getElementById('proyek').innerHTML = htmlProyek(isi);
+    document.getElementById('proyek').innerHTML = htmlProyek(isi, kini);
     setelSambunganWeb(kd.jenis === 'menyala' ? 'tersambung' : 'putus');
   };
   gambar();

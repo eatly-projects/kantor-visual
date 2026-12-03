@@ -98,6 +98,26 @@ export function statusRuangan(papan) {
   return per;
 }
 
+// Notulen per ruangan (T174): gabungan notulen project-project yang tinggal di ruangan itu (Kantor Digital = Kantor Visual +
+// Jembatan WA). Map id ruangan -> { proyek: [{ nama, terakhir, judul, oleh, hariIni, tujuhHari, belumDisimpan, ringkasHari }]
+// (terbaru dulu), terbaru, hariIni, belumDisimpan }. Ruangan tanpa notulen tidak ada di Map.
+export function notulenRuangan(papan) {
+  const per = new Map();
+  for (const p of Array.isArray(papan?.proyek) ? papan.proyek : []) {
+    if (!p || !p.ruangan || !p.notulen || typeof p.notulen !== 'object') continue;
+    const x = per.get(p.ruangan) || { proyek: [] };
+    x.proyek.push({ nama: p.nama || '', ...p.notulen });
+    per.set(p.ruangan, x);
+  }
+  for (const x of per.values()) {
+    x.proyek.sort((a, b) => (b.terakhir || 0) - (a.terakhir || 0));
+    x.terbaru = x.proyek[0];
+    x.hariIni = x.proyek.reduce((n, p) => n + (p.hariIni || 0), 0);
+    x.belumDisimpan = x.proyek.reduce((n, p) => n + (p.belumDisimpan || 0), 0);
+  }
+  return per;
+}
+
 // Label keadaan satu chat yang sedang ditangani.
 export function labelChat(c) {
   const w = (nama, teks) => ({ teks, warna: WARNA[nama][0], warnaTeks: WARNA[nama][1] });

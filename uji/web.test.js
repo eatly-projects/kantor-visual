@@ -10,7 +10,8 @@ import { papanUntukWeb } from '../server/papan-web.js';
 import { ringkasProyek } from '../server/papan.js';
 import { uraiEnv } from '../server/supabase-rest.js';
 import { hashSandi, cocokSandi, periksaSandi } from '../server/sandi.js';
-import { statusRuangan, urutkanTugas, bandingTugas, waktuTerakhir } from '../src/lib/papan-tugas.js';
+import { statusRuangan, urutkanTugas, bandingTugas, waktuTerakhir, notulenRuangan } from '../src/lib/papan-tugas.js';
+import { kalimatNotulen } from '../src/lib/obrolan.js';
 import { waktuWib, waktuLengkap, lamanya, tanggalPanjang } from '../src/web/waktu.js';
 import { keadaanKantor, htmlKartuTugas, htmlDaftarTugas, hitungRingkasan, susunProyek, htmlProyek, htmlKeadaan, htmlPitaMenunggu, htmlMenunggu } from '../src/web/tampilan.js';
 import { buatCookieSesi, bacaCookieSesi, buatTokenRealtime, ROLE_PENONTON } from '../api/_alat.js';
@@ -218,6 +219,42 @@ test('status per project: dari Mandor (aktif/sibuk/tidak aktif) dan cadangan dar
   const lama = susunProyek({ ...w, proyek: null });
   assert.equal(lama.dariMandor, false);
   assert.ok(lama.daftar.some((x) => x.nama === 'Absensi' && x.sibuk));
+});
+
+// ---------- notulen per project (T174) ----------
+test('notulen: dari papan ke website (kode tugas & kredensial dibuang), per ruangan, kalimat karakter, daftar project', () => {
+  const p = contohPapan();
+  const kini = Date.parse('2026-11-30T08:00:00.000Z');
+  p.proyek[0].notulen = { terakhir: '2026-11-30T14:05:00+07:00', terakhir_teks: 'Senin 30 Nov 14.05', judul: 'Lembur DCK tampil di export (T201) password: Rahasia123',
+    oleh: 'pekerja Mandor', hari_ini: 3, tujuh_hari: 9, belum_disimpan: 2, ringkas_hari: { tanggal: '2026-11-30', tanggal_teks: 'Senin 30 Nov', jumlah: 3, ai: true, teks: 'T201: lembur rapi dan kalender libur' } };
+  p.proyek[1].notulen = { belum_disimpan: 0 }; // kosong = tidak dikirim
+  p.proyek[2].notulen = { terakhir: '2026-11-30T14:00:00+07:00', judul: 'outlet pagi' }; // project terlarang
+  p.proyek[3].notulen = { terakhir: '2026-11-30T13:00:00+07:00', judul: 'Program bot diperbarui', oleh: 'agent Claude', hari_ini: 1, tujuh_hari: 4 };
+  const w = papanUntukWeb(config(), p);
+  const a = w.proyek.find((x) => x.nama === 'Absensi');
+  assert.equal(a.notulen.judul, 'Lembur DCK tampil di export password: [disamarkan]');
+  assert.equal(a.notulen.oleh, 'pekerja Mandor');
+  assert.deepEqual([a.notulen.hariIni, a.notulen.tujuhHari, a.notulen.belumDisimpan], [3, 9, 2]);
+  assert.equal(a.notulen.ringkasHari.teks, 'lembur rapi dan kalender libur');
+  assert.equal(a.notulen.terakhir, Date.parse('2026-11-30T14:05:00+07:00'));
+  assert.equal('notulen' in w.proyek.find((x) => x.nama === 'POS Boomboo'), false);
+  assert.ok(!JSON.stringify(w).toLowerCase().includes('bekal') && !JSON.stringify(w).includes('outlet pagi') && !JSON.stringify(w).includes('Rahasia123'));
+  // per ruangan: Jembatan WA tinggal di ruangan Kantor Digital
+  const per = notulenRuangan(w);
+  assert.equal(per.get('absensi').terbaru.judul, a.notulen.judul);
+  assert.equal(per.get('kantor-digital').proyek[0].nama, 'Jembatan WA');
+  assert.equal(per.has('pos'), false);
+  const k = kalimatNotulen(per.get('absensi'), 'Absensi', kini);
+  assert.match(k, /Terakhir berubah hari ini, 14\.05 WIB oleh pekerja Mandor: "Lembur DCK tampil di export/);
+  assert.match(k, /Ringkasan hari ini: lembur rapi dan kalender libur/);
+  assert.doesNotMatch(kalimatNotulen({ ...per.get('absensi'), proyek: [{ ...per.get('absensi').proyek[0], ringkasHari: { ...a.notulen.ringkasHari, ai: false } }] }, 'Absensi', kini), /Ringkasan/);
+  assert.match(k, /Hari ini 3 perubahan, 7 hari terakhir 9\./);
+  assert.match(k, /2 berkas sedang diubah, belum disimpan\./);
+  assert.match(kalimatNotulen(undefined, 'POS Boomboo', kini), /POS Boomboo/);
+  const h = htmlProyek(w, kini);
+  assert.ok(h.includes('Catatan notulen:') && h.includes('terakhir berubah hari ini, 14.05 WIB oleh pekerja Mandor'));
+  assert.ok(h.includes('hari ini 3 perubahan, 7 hari terakhir 9 · 2 berkas sedang diubah, belum disimpan'));
+  assert.ok(!h.includes('T201'));
 });
 
 // ---------- sandi, cookie, token ----------

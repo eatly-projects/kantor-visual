@@ -8,8 +8,8 @@ import { Karakter } from '../lib/karakter.js';
 import { Kamera } from '../lib/kamera.js';
 import { toko } from '../lib/toko.js';
 import { GelembungBicara } from '../lib/gelembungBicara.js';
-import { kalimatKarakter, pilih } from '../lib/obrolan.js';
-import { tugasTerbuka, statusRuangan } from '../lib/papan-tugas.js';
+import { kalimatKarakter, kalimatNotulen, pilih } from '../lib/obrolan.js';
+import { tugasTerbuka, statusRuangan, notulenRuangan } from '../lib/papan-tugas.js';
 
 // benda yang bisa diklik untuk kalimat lucu: nama gambar -> kolam kalimat
 const BENDA_BICARA = {
@@ -81,6 +81,8 @@ export class KantorScene extends Phaser.Scene {
     this.asisten = new Karakter(this, { lembar: this.indeks.asisten[0], nama: 'Asisten Pribadi', peran: 'asisten', tx: kursiAsisten.tx, ty: kursiAsisten.ty });
     this.asisten.jalanKe([], { jenis: 'kursi', ...kursiAsisten, posisi: 'kursi' });
     this.pasangKlik(this.asisten);
+    // T174: satu karakter Notulen di tiap ruangan (juga Ruang Asisten), selalu ada; diklik = notulen terbaru project itu.
+    this.buatNotulen();
 
     this.tim = new Map(); // id ruang -> { anggota: Map, penugasan: Map, aktif }
     this.tamu = new Set(); // karakter sementara (misalnya Manajer Proyek yang keluar menerima tugas)
@@ -165,6 +167,11 @@ export class KantorScene extends Phaser.Scene {
 
   async sapa(k) {
     const namaRuang = k.ruang && this.daerah.get(k.ruang) ? this.daerah.get(k.ruang).nama : 'Lantai Atas';
+    if (k.peran === 'notulen') {
+      const teks = kalimatNotulen(notulenRuangan(toko.papan).get(k.ruang), namaRuang);
+      this.bicara.tampil(teks, () => (k.sprite.active && k.sprite.visible ? k.kepala() : null), `Notulen · ${namaRuang}`, 11000);
+      return;
+    }
     const antrean = k === this.asisten ? await this.ambilAntrean() : null;
     const judul = k === this.asisten ? 'Asisten Pribadi' : `${k.nama} · ${namaRuang}`;
     const kabar = k === this.asisten ? toko.kabarAsisten : null;
@@ -217,6 +224,7 @@ export class KantorScene extends Phaser.Scene {
 
   bacaTitik() {
     this.ruangTitik = new Map(); // id -> { kursi: {kunci: titik}, papan, pintu }
+    this.titikNotulen = new Map(); // id ruang (termasuk 'asisten') -> titik berdiri karakter Notulen
     this.tempatRehat = [];
     this.titikAsisten = { kursi: null, santai: [] };
     this.titikLift = { atas: null, lobi: null };
@@ -233,6 +241,7 @@ export class KantorScene extends Phaser.Scene {
       else if (jenis === 'papan') ambil(ruang).papan = t;
       else if (jenis === 'pintu') ambil(ruang).pintu = t;
       else if (jenis === 'pintu-dalam') ambil(ruang).pintuDalam = t;
+      else if (jenis === 'notulen') this.titikNotulen.set(ruang, t); // T174: tempat berdiri karakter Notulen
       else if (jenis === 'lift') this.titikLift[o.name === 'lift-atas' ? 'atas' : 'lobi'] = t;
       else if (jenis === 'bar' || jenis === 'santai') this.tempatRehat.push({ ...t, jenis, posisi: jenis === 'bar' || t.hadap === 'atas' ? 'belakang' : 'sofa' });
       else if (jenis === 'asisten') this.titikAsisten.kursi = t;
@@ -325,6 +334,32 @@ export class KantorScene extends Phaser.Scene {
     k.jalanKe(jalur, tujuan);
   }
 
+  // ---------- karakter Notulen (T174) ----------
+  // Petugas terpisah dari tim: berdiri di sudut tiap ruangan memegang papan klip. Membawa ikon kertas kalau project di
+  // ruangan itu berubah hari ini; diklik = perubahan terakhir (kapan, oleh siapa, apa) + ringkasan hari itu.
+  buatNotulen() {
+    this.notulen = new Map();
+    const daftar = this.indeks.notulen || this.indeks.pm;
+    let n = 0;
+    for (const [id, t] of this.titikNotulen) {
+      if (id !== 'asisten' && !this.daerah.has(id)) continue;
+      const k = new Karakter(this, { lembar: daftar[n % daftar.length], nama: 'Notulen', peran: 'notulen', tx: t.tx, ty: t.ty });
+      n += 1;
+      k.ruang = id;
+      k.jalanKe([], { jenis: 'notulen', ...t, posisi: 'berdiri' });
+      this.pasangKlik(k);
+      this.notulen.set(id, k);
+    }
+  }
+
+  aturNotulen() {
+    const per = notulenRuangan(toko.papan);
+    for (const [id, k] of this.notulen || []) {
+      const info = per.get(id);
+      k.ikonTambahan = info && info.hariIni > 0 ? IKON.kertas : null;
+    }
+  }
+
   // ---------- tim per ruangan ----------
   lembarUntuk(indeksRuang, peran, urut) {
     const daftar = this.indeks[peran] || this.indeks.engineer;
@@ -356,6 +391,7 @@ export class KantorScene extends Phaser.Scene {
       this.tugaskan(t, kerja);
     }
     this.aturRuangTugas();
+    this.aturNotulen();
   }
 
   // ---------- papan tugas Asisten: ruangan yang punya tugas terbuka ikut MENYALA + lencana "N tugas" ----------
@@ -540,6 +576,7 @@ export class KantorScene extends Phaser.Scene {
     const daftar = [this.asisten];
     for (const t of this.tim.values()) daftar.push(...t.anggota.values());
     if (this.tamu) daftar.push(...this.tamu);
+    if (this.notulen) daftar.push(...this.notulen.values()); // T174: paling belakang (sapa / posisi uji lama tetap memilih tim dulu)
     return daftar.filter(Boolean);
   }
 

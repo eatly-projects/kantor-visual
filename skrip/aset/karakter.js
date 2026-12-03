@@ -99,6 +99,11 @@ export const RESEP = {
     { badan: 'bust', kulit: 'Pale', rambut: 'low_ponytail', warnaRambut: '#e6c27a', atasan: 'tank_long', warnaAtasan: '#7531a5', celana: 'jeans', warnaCelana: '#35406b', sepatu: 'sneakers', warnaSepatu: '#ffffff', anting: true },
     { badan: 'flat', kulit: 'Dark', rambut: 'mop', warnaRambut: '#75a531', atasan: 'turtleneck', warnaAtasan: '#ff8d14', celana: 'jeans', warnaCelana: '#262a36', sepatu: 'boots', warnaSepatu: '#2b2b33', kacamata: 'glasses', warnaKacamata: 'Pink' },
   ],
+  // T174: petugas Notulen (rompi hijau tua + tali tanda pengenal + papan klip), dua variasi bergantian antar ruangan.
+  notulen: [
+    { badan: 'flat', kulit: 'Pale', rambut: 'parted', warnaRambut: '#4a3222', atasan: 'long_sleeved_shirt', warnaAtasan: '#f4efe6', jaket: 'vest', warnaJaket: '#2f6f62', celana: 'jeans', warnaCelana: '#2b2b33', sepatu: 'boots', warnaSepatu: '#3a2a1e', kacamata: 'glasses', tali: true, warnaTali: '#2f6f62', papanKlip: true },
+    { badan: 'bust', kulit: 'Tan', rambut: 'bob', warnaRambut: '#1f1612', atasan: 'long_sleeved_shirt', warnaAtasan: '#f1ede6', jaket: 'vest', warnaJaket: '#2f6f62', celana: 'long_skirt', warnaCelana: '#35406b', sepatu: 'boots', warnaSepatu: '#1f1f24', kacamata: 'glasses', tali: true, warnaTali: '#2f6f62', papanKlip: true },
+  ],
   asisten: [
     { badan: 'flat', kulit: 'Tan', rambut: 'slicked_back', warnaRambut: '#16110e', setelan: 'suit_and_tie', dasi: 'suit_and_tie', warnaDasi: '#c9a45c', sepatu: 'boots', warnaSepatu: '#141418', jam: 'watch', warnaJam: 'Rose gold', kacamata: 'glasses', warnaKacamata: 'Aviator' },
   ],

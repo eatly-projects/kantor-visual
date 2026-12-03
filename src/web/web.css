@@ -158,6 +158,9 @@ h1, h2 { font-family: Georgia, 'Times New Roman', serif; font-weight: 600; lette
 .proyek .nama { font-weight: 600; }
 .proyek p { margin: 4px 0 0; font-size: 0.88rem; overflow-wrap: anywhere; }
 .proyek .sedang { color: var(--toska); }
+/* T174: catatan notulen terbaru project (perubahan nyata) */
+.proyek .notulen { margin-top: 6px; padding: 6px 9px; border-left: 3px solid var(--emas-g); background: var(--emas-l); border-radius: 0 8px 8px 0; color: var(--teks); }
+.proyek .label-notulen { font-weight: 600; color: var(--emas-t); }
 .proyek.mati .nama { color: var(--redup); font-weight: 500; }
 
 .kosong { margin: 0; padding: 18px; border: 1px dashed var(--garis); border-radius: 12px; color: var(--redup); text-align: center; background: var(--latar-lembut); }
