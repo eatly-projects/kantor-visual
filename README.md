@@ -296,8 +296,15 @@ Website untuk Pak Martin, Lutfi, dan Keisha: papan tugas realtime dari HP/laptop
   kanan. HP dan tablet tegak: papan di bawah, terbuka sejak awal (bisa dilipat dengan ketuk/tarik ke bawah). Adegan
   memenuhi seluruh layar (`100dvh`, `viewport-fit=cover` + jarak aman poni). Di HP bilah atas ringkas dan gelap:
   judul + "Kantor menyala/mati" + tombol "Menu" (isi: Layar penuh, Lihat daftar, Keluar). Pita merah "Kantor sedang
-  mati sejak …" kalau detak berhenti. Tombol "Lihat daftar" membuka lembar kartu (ringkasan angka, status per project,
-  daftar tugas).
+  mati sejak …" kalau detak berhenti. Tombol "Lihat daftar" membuka lembar kartu (ringkasan angka, "Daftar kerja",
+  status per project).
+- "Daftar kerja" (4 Des 2026, `src/web/daftar-kerja.js`): satu daftar berisi pekerjaan (T…), riset (R…), janji belum
+  ditepati (J…), dan pengingat aktif (PG…). Tombol saringan menurut status nyata papan (Belum dikerjakan, Sedang
+  dikerjakan, Berhasil, Gagal, Janji, Pengingat; Menunggu izin / Setengah jadi / Dibatalkan / Berhenti / Belum pasti
+  hanya kalau ada isinya) + kotak cari kode (persis: "t17" bukan T178; kode terkait ikut, misalnya janji yang terkait
+  T178) atau sebagian judul; keduanya bisa digabung. Isi janji / pengingat dikirim Asisten (`papan.janji`,
+  `papan.pengingat`, asisten/lib/papan.js) SETELAH urusan pribadi Lutfi + kontak pribadinya (Keisha, Orang/Pribadi)
+  dibuang; tanpa nomor HP / kata sandi. Pekerjaan yang sudah berakhir hanya yang 24 jam terakhir (sama dengan papan).
 - Layar penuh (30 Nov): tombol "Layar penuh" di bilah atas membuat seluruh halaman penuh (Fullscreen API, juga awalan
   webkit). iPhone tidak mendukungnya: tombolnya jadi "Tampil penuh" yang membuka petunjuk "Tambah ke Layar Utama".
   `public/manifest.webmanifest` (`display: fullscreen`, cadangan `standalone`) + ikon `public/ikon/` (dibuat ulang

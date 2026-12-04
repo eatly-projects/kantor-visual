@@ -3,7 +3,12 @@
 //   - yang dikirim hanya isi papan: tugas, status, nama pelaksana/peminta, keterangan singkat, jeda, riset, dan
 //     ANGKA izin/pertanyaan yang menunggu Lutfi, janji belum ditepati, pengingat aktif (hanya hitungan, keputusan 1 Des);
 //   - isi chat / daftar percakapan TIDAK dikirim sama sekali;
-//   - folder, kode tugas (T…/L…), dan nama model AI tidak dikirim (istilah teknis / ID mentah);
+//   - folder dan nama model AI tidak dikirim (istilah teknis);
+//   - 4 Des 2026 ("Daftar kerja", permintaan Lutfi: bisa dicari menurut kode): kode tugas (T…), kode izin (L…), riset (R…),
+//     janji (J…) dan pengingat (PG…) DIKIRIM, beserta isi singkat janji / pengingat (untuk siapa, isi, jatuh tempo).
+//     Urusan pribadi Lutfi + kontak pribadinya sudah dibuang Asisten SEBELUM papan.json ditulis (asisten/lib/papan.js);
+//     di sini tetap lewat kata terlarang + penyaring privasi. Nama field kodeTugas / kodeIzin (bukan id / kode) supaya
+//     papan HUD adegan tidak berubah;
 //   - semua teks lewat penyaring kredensial + nomor HP + email (server/privasi.js);
 //   - project terlarang sudah dibuang oleh ringkasPapan (server/saringan.js);
 //   - notulen per project (T174): hanya judul perubahan terakhir, siapa (peran, bukan akun), jam, angka, ringkasan harian.
@@ -36,6 +41,8 @@ function notulenWeb(n) {
 export function papanUntukWeb(config, papanMentah) {
   const r = ringkasPapan(config, papanMentah);
   const tugas = r.tugas.slice(0, MAKS_TUGAS).map((t) => ({
+    kodeTugas: /^T\d{1,5}$/.test(t.id || '') ? t.id : '',
+    kodeIzin: t.status === 'menunggu_izin' && /^L\d{1,5}$/.test(t.kode || '') ? t.kode : '',
     proyek: bersih(t.proyek, 60),
     ruangan: bersih(t.ruangan, 40),
     namaRuangan: bersih(t.namaRuangan, 60),
@@ -52,6 +59,7 @@ export function papanUntukWeb(config, papanMentah) {
     dijeda: t.dijeda === true,
   }));
   const riset = r.riset.slice(0, MAKS_RISET).map((x) => ({
+    kode: /^R\d{1,5}$/.test(x.id || '') ? x.id : '',
     untuk: bersih(x.untuk, 60),
     permintaan: bersih(x.permintaan, 80),
     status: x.status,
@@ -81,7 +89,16 @@ export function papanUntukWeb(config, papanMentah) {
       perkiraanPulih: angkaAtauNull(r.jeda?.perkiraanPulih),
     },
     ruangan,
-    // hanya hitungan (null = Mandor versi lama belum mengirimnya)
+    // daftar janji belum ditepati + pengingat aktif (null = Mandor versi lama belum mengirimnya)
+    janji: Array.isArray(r.janji) ? r.janji.map((j) => ({
+      kode: j.id, untuk: bersih(j.untuk, 60), apa: bersih(j.apa, 160), dibuat: angkaAtauNull(j.dibuat), lewatTempo: j.lewatTempo === true,
+      tugas: j.tugas, kodeIzin: j.kodeIzin,
+    })) : null,
+    pengingat: Array.isArray(r.pengingat) ? r.pengingat.map((p) => ({
+      kode: p.id, untuk: bersih(p.untuk, 60), peminta: bersih(p.peminta, 60), isi: bersih(p.isi, 160), ulang: p.ulang,
+      berikut: angkaAtauNull(p.berikut), dibuat: angkaAtauNull(p.dibuat),
+    })) : null,
+    // hitungan (null = Mandor versi lama belum mengirimnya)
     angka: r.angka ? {
       izinMenunggu: angkaAtauNull(r.angka.izinMenunggu), pertanyaanMenunggu: angkaAtauNull(r.angka.pertanyaanMenunggu),
       janjiTerbuka: angkaAtauNull(r.angka.janjiTerbuka), pengingatAktif: angkaAtauNull(r.angka.pengingatAktif),

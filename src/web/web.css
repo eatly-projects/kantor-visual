@@ -228,6 +228,53 @@ html:has(.web-penuh), html:has(.web-penuh) body { overflow: hidden; overscroll-b
 .sub-judul { font-size: 1.05rem; margin: 18px 0 8px; font-family: Georgia, 'Times New Roman', serif; }
 .kaki { margin: 24px 0 0; font-size: 0.85rem; text-align: center; }
 
+/* ---------- "Daftar kerja": saringan status + pencarian kode / judul (4 Des 2026) ---------- */
+.daftar-kerja { margin-top: 4px; }
+.penjelasan-kerja { margin: -2px 0 10px; font-size: 0.9rem; }
+.label-cari { display: block; font-size: 0.9rem; font-weight: 600; margin-bottom: 4px; }
+.isian-cari { position: relative; }
+.isian-cari input {
+  font: inherit; width: 100%; min-height: 46px; padding: 10px 84px 10px 12px; border: 1px solid var(--garis); border-radius: 10px;
+  background: #fff; color: var(--teks); -webkit-appearance: none; appearance: none;
+}
+.isian-cari input::-webkit-search-cancel-button { display: none; }
+.isian-cari input:focus { border-color: var(--emas); outline: 3px solid rgba(184, 149, 79, 0.25); outline-offset: 1px; }
+.tombol-hapus-cari {
+  position: absolute; right: 6px; top: 50%; transform: translateY(-50%); font: inherit; font-size: 0.85rem; cursor: pointer;
+  padding: 6px 12px; border: 0; border-radius: 8px; background: var(--latar-lembut); color: var(--teks);
+}
+.tombol-hapus-cari[hidden] { display: none; }
+.saringan-kerja { display: flex; flex-wrap: wrap; gap: 6px; margin: 10px 0 4px; }
+.tombol-saring {
+  font: inherit; font-size: 0.86rem; font-weight: 600; cursor: pointer; min-height: 36px; padding: 5px 12px; border-radius: 999px;
+  border: 1px solid var(--garis); background: #fff; color: var(--teks); display: inline-flex; align-items: center; gap: 6px; white-space: nowrap;
+}
+.tombol-saring:hover { border-color: var(--emas); }
+.tombol-saring:focus-visible { outline: 3px solid rgba(184, 149, 79, 0.35); outline-offset: 2px; }
+.tombol-saring.aktif { background: var(--gelap); border-color: var(--gelap); color: #fff; }
+.angka-saring { font-variant-numeric: tabular-nums; font-size: 0.8rem; padding: 0 7px; border-radius: 999px; background: var(--latar-lembut); color: var(--redup); }
+.tombol-saring.aktif .angka-saring { background: rgba(255, 255, 255, 0.16); color: #f3e6c8; }
+.kerangka-saring { display: inline-block; width: 110px; height: 36px; border-radius: 999px; }
+.info-kerja { margin: 6px 0 8px; font-size: 0.86rem; min-height: 1.2em; }
+.daftar-baris { display: grid; gap: 8px; }
+.baris-kerja { background: #fff; border: 1px solid var(--garis); border-left: 4px solid var(--abu-g); border-radius: 12px; padding: 11px 14px; box-shadow: var(--bayang); min-width: 0; }
+.baris-atas { display: flex; flex-wrap: wrap; align-items: center; gap: 6px 8px; margin-bottom: 6px; }
+.kode-kerja {
+  font-family: ui-monospace, 'Cascadia Mono', Consolas, monospace; font-size: 0.85rem; font-weight: 700; padding: 2px 8px; border-radius: 6px;
+  background: var(--emas-l); border: 1px solid var(--emas-g); color: var(--emas-t);
+}
+.jenis-kerja { font-size: 0.8rem; color: var(--redup); margin-left: auto; }
+.baris-kerja h4 { font-size: 1rem; font-weight: 600; overflow-wrap: anywhere; }
+.baris-kerja dl { margin: 6px 0 0; display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 2px 14px; font-size: 0.88rem; }
+.baris-kerja dl div { display: flex; gap: 6px; flex-wrap: wrap; min-width: 0; }
+.baris-kerja dt { color: var(--redup); }
+.baris-kerja dt::after { content: ':'; }
+.baris-kerja dd { margin: 0; font-weight: 500; overflow-wrap: anywhere; }
+@media (max-width: 600px) {
+  .baris-kerja dl { grid-template-columns: minmax(0, 1fr); }
+  .tombol-saring { font-size: 0.82rem; padding: 4px 10px; }
+}
+
 /* ---------- petunjuk "Tambah ke Layar Utama" (iPhone) ---------- */
 .kotak-petunjuk {
   position: absolute; left: 50%; top: 50%; transform: translate(-50%, -50%);

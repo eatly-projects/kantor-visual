@@ -3,7 +3,8 @@
 
 import './web.css';
 import { mintaApi, mulaiSumber } from './sumber.js';
-import { keadaanKantor, htmlKeadaan, htmlRingkasan, hitungRingkasan, htmlDaftarTugas, htmlProyek, htmlJeda, htmlPitaMenunggu, htmlMenunggu, esc } from './tampilan.js';
+import { keadaanKantor, htmlKeadaan, htmlRingkasan, hitungRingkasan, htmlProyek, htmlJeda, htmlPitaMenunggu, htmlMenunggu, esc } from './tampilan.js';
+import { susunDaftarKerja, htmlTombolSaringan, htmlDaftarKerja } from './daftar-kerja.js';
 import { tanggalPanjang } from './waktu.js';
 import { pakaiModeWeb, setelPapanWeb, setelSambunganWeb } from '../lib/toko.js';
 
@@ -122,7 +123,8 @@ function layarMasuk(pesanAwal = '') {
 function kerangkaMemuat() {
   const kotak = (n, kelas) => Array.from({ length: n }, () => `<div class="kerangka ${kelas}"></div>`).join('');
   return { ringkasan: kotak(5, 'kerangka-angka'), menunggu: `<div class="grid-angka grid-menunggu">${kotak(4, 'kerangka-angka')}</div>`,
-    proyek: kotak(4, 'kerangka-baris'), tugas: `<div class="grid-kartu">${kotak(4, 'kerangka-kartu')}</div>` };
+    proyek: kotak(4, 'kerangka-baris'), tugas: `<div class="grid-kartu">${kotak(4, 'kerangka-kartu')}</div>`,
+    saringan: Array.from({ length: 6 }, () => '<span class="kerangka kerangka-saring"></span>').join('') };
 }
 
 function bukaPapan(sesi) {
@@ -167,10 +169,20 @@ function bukaPapan(sesi) {
         <div class="grid-angka" id="ringkasan">${k.ringkasan}</div>
         <h3 class="sub-judul">Yang sedang menunggu</h3>
         <div id="menunggu">${k.menunggu}</div>
+        <section class="daftar-kerja" aria-labelledby="judul-kerja">
+          <h3 class="sub-judul" id="judul-kerja">Daftar kerja</h3>
+          <p class="redup penjelasan-kerja">Pekerjaan, janji ke orang, dan pengingat. Pilih status, atau cari dengan kode (misalnya T178, J38, PG9) atau sebagian judul.</p>
+          <label class="label-cari" for="cari-kerja">Cari kode atau judul</label>
+          <div class="isian-cari">
+            <input id="cari-kerja" type="search" inputmode="search" autocomplete="off" enterkeyhint="search" placeholder="Contoh: T178, J38, PG9, laporan" />
+            <button type="button" class="tombol-hapus-cari" id="hapus-cari" hidden>Hapus</button>
+          </div>
+          <div class="saringan-kerja" id="saringan-kerja" role="group" aria-label="Saring menurut status">${k.saringan}</div>
+          <p class="info-kerja redup" id="info-kerja" aria-live="polite"></p>
+          <div id="tugas">${k.tugas}</div>
+        </section>
         <h3 class="sub-judul">Status per project</h3>
         <div id="proyek">${k.proyek}</div>
-        <h3 class="sub-judul">Tugas</h3>
-        <div id="tugas">${k.tugas}</div>
         <p class="kaki redup">Semua jam memakai Waktu Indonesia Barat (WIB).</p>
       </section>
     </div>
@@ -258,6 +270,43 @@ function bukaPapan(sesi) {
 
   let baris;
   let sudah = false;
+
+  // "Daftar kerja": saringan + pencarian. Kotak cari TIDAK pernah digambar ulang (ketikan & fokus tidak hilang saat papan
+  // berubah); tombol saringan hanya diganti kalau isinya berubah.
+  const kerja = { saring: 'semua', cari: '' };
+  let isiTerakhir = null;
+  let htmlSaringanTerakhir = '';
+  const kotakCari = document.getElementById('cari-kerja');
+  const hapusCari = document.getElementById('hapus-cari');
+  const gambarKerja = (kini = Date.now()) => {
+    if (!isiTerakhir) return;
+    const daftar = susunDaftarKerja(isiTerakhir);
+    const htmlSaring = htmlTombolSaringan(daftar, kerja.saring, isiTerakhir);
+    if (htmlSaring !== htmlSaringanTerakhir) { document.getElementById('saringan-kerja').innerHTML = htmlSaring; htmlSaringanTerakhir = htmlSaring; }
+    const h = htmlDaftarKerja(daftar, kerja, isiTerakhir, kini);
+    document.getElementById('info-kerja').textContent = h.info;
+    document.getElementById('tugas').innerHTML = h.isi;
+  };
+  document.getElementById('saringan-kerja').addEventListener('click', (e) => {
+    const t = e.target.closest('[data-saring]');
+    if (!t) return;
+    kerja.saring = t.dataset.saring;
+    gambarKerja();
+    document.querySelector(`#saringan-kerja [data-saring="${kerja.saring}"]`)?.focus();
+  });
+  kotakCari.addEventListener('input', () => {
+    kerja.cari = kotakCari.value;
+    hapusCari.hidden = !kotakCari.value;
+    gambarKerja();
+  });
+  hapusCari.addEventListener('click', () => {
+    kotakCari.value = '';
+    kerja.cari = '';
+    hapusCari.hidden = true;
+    gambarKerja();
+    kotakCari.focus();
+  });
+
   const gambar = () => {
     const kini = Date.now();
     document.getElementById('tanggal-hari-ini').textContent = `Hari ini ${tanggalPanjang(kini)}`;
@@ -276,7 +325,8 @@ function bukaPapan(sesi) {
     // izin / pertanyaan yang menunggu Lutfi, janji belum ditepati, pengingat aktif (angka dari Mandor)
     document.getElementById('pita-menunggu').innerHTML = htmlPitaMenunggu(isi.angka);
     document.getElementById('menunggu').innerHTML = htmlMenunggu(isi.angka);
-    document.getElementById('tugas').innerHTML = htmlDaftarTugas(isi, kini);
+    isiTerakhir = isi;
+    gambarKerja(kini);
     document.getElementById('proyek').innerHTML = htmlProyek(isi, kini);
     setelSambunganWeb(kd.jenis === 'menyala' ? 'tersambung' : 'putus');
   };

@@ -14,6 +14,7 @@ import { statusRuangan, urutkanTugas, bandingTugas, waktuTerakhir, notulenRuanga
 import { kalimatNotulen } from '../src/lib/obrolan.js';
 import { waktuWib, waktuLengkap, lamanya, tanggalPanjang } from '../src/web/waktu.js';
 import { keadaanKantor, htmlKartuTugas, htmlDaftarTugas, hitungRingkasan, susunProyek, htmlProyek, htmlKeadaan, htmlPitaMenunggu, htmlMenunggu } from '../src/web/tampilan.js';
+import { susunDaftarKerja, saringDaftarKerja, htmlTombolSaringan, htmlDaftarKerja, bacaKode, tanggalJam } from '../src/web/daftar-kerja.js';
 import { buatCookieSesi, bacaCookieSesi, buatTokenRealtime, ROLE_PENONTON } from '../api/_alat.js';
 import { buatSupabasePalsu, KUNCI_PALSU } from './supabase-palsu.js';
 import { buatServerUji } from './server-uji.js';
@@ -65,7 +66,8 @@ test('papan untuk web: tanpa chat, folder, kode, model; project terlarang dibuan
   const w = papanUntukWeb(config(), contohPapan());
   const teks = JSON.stringify(w);
   assert.equal(w.percakapan, undefined);
-  for (const kata of ['isi chat rahasia', 'dipikirkan', 'C:\\\\projects', 'folder', '"T12"', '"L3"', 'claude-opus', 'Rahasia123', '081234567890', 'ani@contoh.com']) {
+  // 4 Des 2026: kode tugas T… ikut (untuk dicari di "Daftar kerja"); kode izin L… hanya untuk tugas yang menunggu izin.
+  for (const kata of ['isi chat rahasia', 'dipikirkan', 'C:\\\\projects', 'folder', '"L3"', 'claude-opus', 'Rahasia123', '081234567890', 'ani@contoh.com']) {
     assert.ok(!teks.includes(kata), `tidak boleh memuat ${kata}`);
   }
   assert.ok(!/bekal/i.test(teks), 'project terlarang tidak boleh ikut');
@@ -76,6 +78,101 @@ test('papan untuk web: tanpa chat, folder, kode, model; project terlarang dibuan
   assert.ok(w.tugas[0].peminta.startsWith('nomor tak dikenal'));
   assert.equal(w.proyek.length, 3);
   assert.deepEqual(w.proyek.find((p) => p.nama === 'Absensi'), { nama: 'Absensi', ruangan: 'absensi', namaRuangan: 'Absensi', aktif: true, sedangBekerja: true, tugasBerjalan: 'Rapikan laporan', jumlahBerjalan: 1 });
+});
+
+// ---------- "Daftar kerja" (permintaan Lutfi 4 Des 2026): kode, janji, pengingat; saringan + pencarian ----------
+const papanDaftarKerja = () => ({
+  ...contohPapan(),
+  tugas: [
+    ...contohPapan().tugas,
+    { id: 'T178', proyek: 'POS Boomboo', folder: 'C:\\projects\\pos_boomboo', judul: 'Laporan penjualan harian', peminta: 'Pak Martin', status: 'selesai', sejak: '2026-12-04T01:00:00.000Z', selesai_pada: '2026-12-04T02:00:00.000Z' },
+    { id: 'T17', proyek: 'Absensi', folder: 'C:\\projects\\absensi', judul: 'Rapikan menu cuti', status: 'antri', urutan: 1, sejak: '2026-12-04T01:30:00.000Z' },
+    { id: 'T19', proyek: 'Absensi', folder: 'C:\\projects\\absensi', judul: 'Setengah jalan', status: 'setengah', selesai_pada: '2026-12-04T01:40:00.000Z' },
+    { id: '', jenis: 'balasan', judul: 'Balasan WA ke Bu Inge', peminta: 'Bu Inge', status: 'belum_pasti', selesai_pada: '2026-12-04T01:50:00.000Z' },
+  ],
+  riset: [{ id: 'R4', untuk: 'Lutfi', permintaan: 'harga kertas thermal', status: 'berjalan', sejak: '2026-12-04T01:55:00.000Z' }],
+  janji: [
+    { id: 'J38', untuk: 'Pak Martin', apa: 'nanti saya kabarin hasil laporan <b>penjualan</b>', dibuat: '2026-12-04T01:00:00.000Z', lewat_tempo: true, tugas: 'T178', kode_l: null },
+    { id: 'J40', untuk: 'nomor tak dikenal (…890)', apa: 'password: Rahasia123 saya kirim, hubungi 0812-3456-7890', dibuat: '2026-12-04T01:30:00.000Z', lewat_tempo: false },
+    { id: 'J41', untuk: 'Bang Ali', apa: 'laporan bekal dulu', dibuat: '2026-12-04T01:30:00.000Z' },
+    { id: 'X1', untuk: 'aneh', apa: 'kode tidak sah', dibuat: '2026-12-04T01:30:00.000Z' },
+  ],
+  pengingat: [
+    { id: 'PG9', untuk: 'Pak Martin', peminta: 'Lutfi', isi: 'rapat evaluasi jam 10', ulang: 'mingguan', berikut: '2026-12-04T03:00:00.000Z', dibuat: '2026-12-03T01:00:00.000Z' },
+    { id: 'PG10', untuk: 'Kak Nisya', peminta: 'Lutfi', isi: 'kirim rekap, PIN 482913', ulang: 'harian', berikut: '2026-12-04T02:30:00.000Z' },
+  ],
+});
+
+test('daftar kerja (papan untuk web): kode, janji, pengingat ikut; yang terlarang & rahasia tetap tersaring', () => {
+  const w = papanUntukWeb(config(), papanDaftarKerja());
+  const teks = JSON.stringify(w);
+  assert.equal(w.tugas.find((t) => t.judul === 'Laporan penjualan harian').kodeTugas, 'T178');
+  assert.equal(w.tugas.find((t) => t.status === 'menunggu_izin').kodeTugas, 'T16');
+  assert.equal(w.tugas.find((t) => t.status === 'berjalan').kodeIzin, '', 'kode L hanya untuk tugas yang menunggu izin');
+  assert.equal(w.tugas.find((t) => t.jenis === 'balasan').kodeTugas, '');
+  assert.equal(w.riset[0].kode, 'R4');
+  assert.deepEqual(w.janji.map((j) => j.kode), ['J38', 'J40'], 'J41 (kata terlarang) dan kode tidak sah dibuang');
+  assert.equal(w.janji[0].tugas, 'T178');
+  assert.equal(w.janji[0].lewatTempo, true);
+  assert.deepEqual(w.pengingat.map((p) => p.kode), ['PG9', 'PG10']);
+  assert.equal(w.pengingat[0].ulang, 'mingguan');
+  for (const kata of ['Rahasia123', '0812-3456-7890', '482913', 'bekal', 'Bang Ali']) assert.ok(!teks.includes(kata), `tidak boleh memuat ${kata}`);
+  // Mandor versi lama (tanpa daftar) = null, bukan daftar kosong
+  const lama = papanUntukWeb(config(), contohPapan());
+  assert.equal(lama.janji, null);
+  assert.equal(lama.pengingat, null);
+});
+
+test('daftar kerja (tampilan): saringan status, cari kode / judul, digabung, tulisan kosong yang jelas', () => {
+  const w = papanUntukWeb(config(), papanDaftarKerja());
+  const kini = Date.parse('2026-12-04T02:10:00Z'); // Jumat 4 Desember 09.10 WIB
+  const baris = susunDaftarKerja(w);
+  const kode = (opsi) => saringDaftarKerja(baris, opsi).map((b) => b.kode);
+  // saringan = status nyata papan
+  assert.deepEqual(kode({ saring: 'belum' }), ['T17']);
+  assert.deepEqual(kode({ saring: 'jalan' }), ['T12', 'R4']);
+  assert.deepEqual(kode({ saring: 'selesai' }), ['T178', 'T14']);
+  assert.deepEqual(kode({ saring: 'gagal' }), ['T15']);
+  assert.deepEqual(kode({ saring: 'setengah' }), ['T19']);
+  assert.deepEqual(kode({ saring: 'janji' }), ['J38', 'J40']);
+  assert.deepEqual(kode({ saring: 'pengingat' }), ['PG10', 'PG9'], 'pengingat: jatuh tempo terdekat dulu');
+  // cari kode: persis (T17 bukan T178), huruf kecil / spasi boleh, kode terkait ikut (janji J38 terkait T178)
+  assert.deepEqual(kode({ cari: 't17' }), ['T17']);
+  assert.deepEqual(kode({ cari: 'T 178' }), ['T178', 'J38']);
+  assert.deepEqual(kode({ cari: 'pg9' }), ['PG9']);
+  assert.deepEqual(kode({ cari: 'j38' }), ['J38']);
+  assert.deepEqual(kode({ cari: 'R4' }), ['R4']);
+  // cari sebagian judul, dan digabung dengan saringan
+  assert.deepEqual(kode({ cari: 'laporan' }), ['T178', 'J38']);
+  assert.deepEqual(kode({ cari: 'laporan', saring: 'janji' }), ['J38']);
+  assert.deepEqual(kode({ cari: 'rapat evaluasi' }), ['PG9']);
+  assert.deepEqual(kode({ cari: 'laporan', saring: 'gagal' }), []);
+  // tombol saringan: yang utama selalu tampil (angka 0 juga), yang lain hanya kalau ada isinya
+  const tombol = htmlTombolSaringan(baris, 'semua', w);
+  for (const label of ['Semua', 'Belum dikerjakan', 'Sedang dikerjakan', 'Berhasil', 'Gagal', 'Setengah jadi', 'Menunggu izin Lutfi', 'Belum pasti terkirim', 'Janji belum ditepati', 'Pengingat aktif']) assert.ok(tombol.includes(label), label);
+  assert.ok(!tombol.includes('Dibatalkan'), 'tidak ada yang dibatalkan → tombolnya tidak tampil');
+  assert.match(tombol, /data-saring="semua" aria-pressed="true"/);
+  // baris: kode, status, tanggal eksplisit, aman dari HTML
+  const h = htmlDaftarKerja(baris, { saring: 'janji' }, w, kini);
+  assert.match(h.isi, /<span class="kode-kerja">J38<\/span>/);
+  assert.match(h.isi, /Belum ditepati, lewat 1 jam/);
+  assert.match(h.isi, /Dijanjikan ke<\/dt><dd>Pak Martin/);
+  assert.match(h.isi, /Jumat, 4 Desember 08\.00/);
+  assert.ok(h.isi.includes('&lt;b&gt;penjualan&lt;/b&gt;'));
+  assert.match(htmlDaftarKerja(baris, { saring: 'pengingat' }, w, kini).isi, /Jatuh tempo<\/dt><dd>Jumat, 4 Desember 10\.00.*Setiap minggu/s);
+  assert.equal(h.info, 'Menampilkan 2 dari 13 di pilihan “Janji belum ditepati”.');
+  // kosong = tulisan jelas, bukan blank
+  const tidakAda = htmlDaftarKerja(baris, { cari: 'T999' }, w, kini);
+  assert.match(tidakAda.isi, /Tidak ada yang cocok dengan “T999”/);
+  assert.match(tidakAda.isi, /24 jam terakhir/);
+  assert.match(htmlDaftarKerja(baris, { saring: 'batal' }, w, kini).isi, /Tidak ada pekerjaan yang dibatalkan/);
+  const lama = papanUntukWeb(config(), contohPapan());
+  assert.match(htmlDaftarKerja(susunDaftarKerja(lama), { saring: 'janji' }, lama, kini).isi, /belum dikirim oleh komputer kantor/);
+  assert.ok(!/data-saring="janji"[^>]*>Janji belum ditepati <span/.test(htmlTombolSaringan(susunDaftarKerja(lama), 'semua', lama)), 'tanpa data: tanpa angka');
+  assert.match(htmlDaftarKerja([], {}, { janji: [], pengingat: [] }, kini).isi, /Belum ada pekerjaan, janji, atau pengingat/);
+  assert.equal(bacaKode('Pg-9'), 'PG9');
+  assert.equal(bacaKode('laporan'), null);
+  assert.equal(tanggalJam(Date.parse('2027-01-02T02:00:00Z'), kini), 'Sabtu, 2 Januari 2027 09.00');
 });
 
 // ---------- angka yang sedang menunggu (keputusan Lutfi 1 Des: izin, janji, pengingat tampil di website) ----------

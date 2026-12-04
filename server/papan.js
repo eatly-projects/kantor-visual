@@ -86,8 +86,28 @@ export function ringkasAngka(r) {
   return Object.values(a).some((v) => v != null) ? a : null;
 }
 
+// Janji belum ditepati (J…) dan pengingat aktif (PG…) untuk "Daftar kerja" (permintaan Lutfi 4 Des 2026).
+// Asisten (lib/papan.js) sudah membuang urusan pribadi Lutfi + kontak pribadinya; di sini disaring lagi (kata terlarang).
+// null = Mandor versi lama belum mengirim daftarnya (tampilan menulis "belum dikirim", bukan "tidak ada").
+const KODE_J = /^J\d{1,5}$/;
+const KODE_PG = /^PG\d{1,5}$/;
+export function ringkasJanji(daftar) {
+  if (!Array.isArray(daftar)) return null;
+  return daftar.filter((j) => j && typeof j === 'object' && KODE_J.test(j.id) && !mengandungTerlarang(j)).slice(0, 80).map((j) => ({
+    id: j.id, untuk: teks(j.untuk, 60), apa: teks(j.apa, 160), dibuat: Date.parse(j.dibuat) || null, lewatTempo: j.lewat_tempo === true,
+    tugas: /^T\d{1,5}$/.test(j.tugas || '') ? j.tugas : '', kodeIzin: /^L\d{1,5}$/.test(j.kode_l || '') ? j.kode_l : '',
+  }));
+}
+export function ringkasPengingat(daftar) {
+  if (!Array.isArray(daftar)) return null;
+  return daftar.filter((p) => p && typeof p === 'object' && KODE_PG.test(p.id) && !mengandungTerlarang(p)).slice(0, 80).map((p) => ({
+    id: p.id, untuk: teks(p.untuk, 60), peminta: teks(p.peminta, 60), isi: teks(p.isi, 160),
+    ulang: ['sekali', 'harian', 'mingguan'].includes(p.ulang) ? p.ulang : 'sekali', berikut: Date.parse(p.berikut) || null, dibuat: Date.parse(p.dibuat) || null,
+  }));
+}
+
 export function ringkasPapan(config, papan) {
-  if (!papan || typeof papan !== 'object') return { ada: false, tugas: [], riset: [], percakapan: [], jeda: { aktif: false }, proyek: null, angka: null };
+  if (!papan || typeof papan !== 'object') return { ada: false, tugas: [], riset: [], percakapan: [], jeda: { aktif: false }, proyek: null, angka: null, janji: null, pengingat: null };
   pasangFolderWorktree(config, papan);
   const tugas = [];
   for (const t of Array.isArray(papan.tugas) ? papan.tugas : []) {
@@ -117,7 +137,8 @@ export function ringkasPapan(config, papan) {
     }));
   const j = papan.jeda && typeof papan.jeda === 'object' ? papan.jeda : {};
   const jeda = { aktif: j.aktif === true, sejak: Date.parse(j.sejak) || null, perkiraanPulih: Date.parse(j.perkiraan_pulih) || null, perkiraanTeks: teks(j.perkiraan_teks, 40) };
-  return { ada: true, waktu: Date.parse(papan.waktu) || Date.now(), tugas, riset, percakapan, jeda, proyek: ringkasProyek(config, papan), angka: ringkasAngka(papan.ringkasan) };
+  return { ada: true, waktu: Date.parse(papan.waktu) || Date.now(), tugas, riset, percakapan, jeda, proyek: ringkasProyek(config, papan), angka: ringkasAngka(papan.ringkasan),
+    janji: ringkasJanji(papan.janji), pengingat: ringkasPengingat(papan.pengingat) };
 }
 
 // Pantau berkas papan; panggil `padaUbah(ringkasan)` setiap isinya berubah. Tidak pernah melempar galat.
