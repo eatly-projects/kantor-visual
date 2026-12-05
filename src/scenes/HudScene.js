@@ -48,6 +48,7 @@ export class HudScene extends Phaser.Scene {
     this.terbuka = simpan === null ? true : simpan;
     this.lapis = this.add.container(0, 0);
     this.gambar();
+    this.tampilkanTips();
     toko.dengar(() => this.jadwalkan());
     this.scale.on('resize', () => this.gambar());
     this.scale.on('enterfullscreen', () => this.gambar());
@@ -58,6 +59,7 @@ export class HudScene extends Phaser.Scene {
       buka: (v) => { this.terbuka = v; this.gambar(); },
       tombol: (label) => this.posisiTombol[label] || null,
       terbuka: () => this.terbuka,
+      tips: () => Boolean(this.tips), // petunjuk jahil masih tampil?
       // kotak semua teks yang terlihat + kotak papan (skrip/cek-papan.js memeriksa teks terpotong / tumpang tindih)
       kotakTeks: () => {
         const hasil = [];
@@ -93,6 +95,49 @@ export class HudScene extends Phaser.Scene {
     const { bawah: sempit, lebar: lebarPanel, ringkas } = tataLetak(W, H);
     const bawahAlat = this.gambarAlat(12, 12, sempit ? W - 24 : W - lebarPanel - 36, ringkas);
     this.gambarPapan({ sempit, lebar: lebarPanel, W, H, bawahAlat });
+    // T205: pil petunjuk jahil di tengah ruang bebas, tepat di bawah tombol kamera
+    this.letakTips = { x: sempit ? W / 2 : (W - lebarPanel - 24) / 2, y: bawahAlat + 10, lebar: (sempit ? W : W - lebarPanel - 24) - 32 };
+    this.aturTips();
+  }
+
+  // ---------- petunjuk jahil (T205) ----------
+  // Muncul sekali per browser selama 9 detik: "Colek, tekan lama, atau tarik & lempar karakternya". Ketuk = tutup.
+  tampilkanTips() {
+    let sudah = false;
+    try { sudah = localStorage.getItem('kantor-tips-jahil') === '1'; } catch { /* tidak apa-apa */ }
+    if (sudah || new URLSearchParams(location.search).has('tanpaTips')) return;
+    try { localStorage.setItem('kantor-tips-jahil', '1'); } catch { /* tidak apa-apa */ }
+    const t = this.teks(0, 0, 'Coba colek karakternya berkali-kali, tekan lama, atau tarik lalu lempar!', gaya(12.5, '#1a1405', { align: 'center' }));
+    const g = this.add.graphics();
+    const zona = this.add.zone(0, 0, 10, 10).setOrigin(0).setInteractive({ useHandCursor: true });
+    this.tips = this.add.container(0, 0, [g, t, zona]).setAlpha(0);
+    this.tips.isi = { t, g, zona };
+    zona.on('pointerup', () => this.tutupTips());
+    this.aturTips();
+    this.tweens.add({ targets: this.tips, alpha: 1, duration: 400, delay: 1200 });
+    this.time.delayedCall(10500, () => this.tutupTips());
+    // begitu karakter pertama disentuh, petunjuk minggir supaya tidak menutupi sapaan karakternya
+    this.game.events.once('jahil-mulai', () => this.tutupTips());
+  }
+
+  aturTips() {
+    if (!this.tips || !this.letakTips) return;
+    const { t, g, zona } = this.tips.isi;
+    const { x, y, lebar } = this.letakTips;
+    t.setWordWrapWidth(Math.max(160, Math.min(420, lebar - 24)), true);
+    const w = Math.ceil(t.width) + 24;
+    const h = Math.ceil(t.height) + 14;
+    g.clear().fillStyle(0xe8c987, 0.96).fillRoundedRect(0, 0, w, h, Math.min(16, h / 2));
+    t.setPosition(12, 7);
+    zona.setSize(w, h);
+    this.tips.setPosition(Math.round(x - w / 2), Math.round(y));
+  }
+
+  tutupTips() {
+    if (!this.tips) return;
+    const c = this.tips;
+    this.tips = null;
+    this.tweens.add({ targets: c, alpha: 0, duration: 300, onComplete: () => c.destroy() });
   }
 
   // ---------- tombol ----------

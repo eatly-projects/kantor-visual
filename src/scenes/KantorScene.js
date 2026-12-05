@@ -8,6 +8,7 @@ import { Karakter } from '../lib/karakter.js';
 import { Kamera } from '../lib/kamera.js';
 import { toko } from '../lib/toko.js';
 import { GelembungBicara } from '../lib/gelembungBicara.js';
+import { Jahil } from '../lib/jahil.js';
 import { kalimatKarakter, kalimatNotulen, pilih } from '../lib/obrolan.js';
 import { tugasTerbuka, statusRuangan, notulenRuangan } from '../lib/papan-tugas.js';
 
@@ -73,7 +74,9 @@ export class KantorScene extends Phaser.Scene {
     this.buatLabel();
     this.buatSuasana();
 
-    this.kamera = new Kamera(this, { lebar: this.lebar, tinggi: this.tinggi, saatKetuk: (x, y) => this.ketuk(x, y) });
+    // T205: colek, tarik & lempar karakter (didaftarkan sebelum kamera supaya sentuhan di karakter tidak menggeser kamera)
+    this.jahil = new Jahil(this);
+    this.kamera = new Kamera(this, { lebar: this.lebar, tinggi: this.tinggi, saatKetuk: (x, y) => this.ketuk(x, y), sibuk: (p) => this.jahil.sibuk(p) });
     this.kamera.lihatSemua(false);
 
     // Asisten Pribadi selalu ada di Lantai Atas
@@ -101,7 +104,26 @@ export class KantorScene extends Phaser.Scene {
         nama: k.nama, ruang: k.ruang || 'asisten', peran: k.peran, status: k.status, x: Math.round(k.x), y: Math.round(k.y),
         anim: k.sprite.anims.currentAnim ? k.sprite.anims.currentAnim.key : null, berjalan: k.berjalan(), tujuan: k.tujuan ? k.tujuan.jenis : null,
         ikon: k.ikon.visible ? Number(k.ikon.frame.name) : null, misi: Boolean(k.misi),
+        jahil: k.jahil || null, tx: k.tx, ty: k.ty, kursi: k.tujuan ? `${k.tujuan.tx},${k.tujuan.ty}` : null,
       })),
+      // T205: keadaan jahil (jumlah colek / lempar, yang melayang) + colek lewat kode untuk tes otomatis
+      jahil: () => this.jahil.keadaan(),
+      colek: (ruang, peran) => {
+        const k = this.semuaKarakter().find((x) => (ruang === 'asisten' ? x === this.asisten : x.ruang === ruang) && (!peran || x.peran === peran) && x.sprite.visible);
+        if (!k) return null;
+        this.jahil.colek(k);
+        return { nama: k.nama, jahil: k.jahil || null, n: k.colek ? k.colek.n : 0 };
+      },
+      celetuk: () => this.jahil.celetuk.daftar.filter((c) => c.hidup).map((c) => c.t.text),
+      kamera: () => { const c = this.cameras.main; return { x: Math.round(c.scrollX), y: Math.round(c.scrollY), zoom: c.zoom }; },
+      // posisi layar (kepala) satu karakter tertentu, juga saat berjalan
+      layar: (ruang, nama) => {
+        const k = this.semuaKarakter().find((x) => (ruang === 'asisten' ? x === this.asisten : x.ruang === ruang) && x.nama === nama);
+        if (!k) return null;
+        const cam = this.cameras.main;
+        const p = k.kepala();
+        return { x: (p.x - cam.worldView.x) * cam.zoom + cam.x, y: (p.y + 12 - cam.worldView.y) * cam.zoom + cam.y, jahil: k.jahil || null, berjalan: k.berjalan(), tx: k.tx, ty: k.ty, tujuan: k.tujuan ? `${k.tujuan.jenis}:${k.tujuan.tx},${k.tujuan.ty}` : null };
+      },
       fokus: (id) => this.fokusRuang(id),
       lihatSemua: () => this.kamera.lihatSemua(),
       // dipanggil papan HUD saat ukurannya berubah: kalau sedang melihat seluruh lantai, atur ulang
@@ -159,10 +181,30 @@ export class KantorScene extends Phaser.Scene {
   }
 
   // ---------- sapaan saat orang diklik ----------
+  // T205: ketuk = colek (colekan pertama = sapaan seperti dulu), tekan lama = gelitik, tarik = angkat & lempar
   pasangKlik(k) {
-    k.sprite.on('pointerup', () => {
-      if (!this.kamera.sedangSeret()) this.sapa(k);
-    });
+    this.jahil.pasang(k);
+  }
+
+  // selesai dijahili (dilempar / jatuh): kembali ke tempat yang benar menurut status kerja nyata
+  pulangkan(k) {
+    k.jalur = [];
+    k.tujuan = null;
+    if (k.pergi) {
+      const titik = this.ruangTitik.get(k.ruang);
+      if (titik && titik.pintu) this.berjalanKe(k, { jenis: 'pintu', ...titik.pintu, posisi: 'berdiri' });
+      return;
+    }
+    if (k.peran === 'notulen') {
+      const t = this.titikNotulen.get(k.ruang);
+      if (t) this.berjalanKe(k, { jenis: 'notulen', ...t, posisi: 'berdiri' });
+      return;
+    }
+    if (k.istirahat) {
+      k.istirahat = null;
+      if (k.ikonTambahan === IKON.kopi) k.ikonTambahan = null;
+    }
+    this.samakan();
   }
 
   async sapa(k) {
@@ -210,6 +252,8 @@ export class KantorScene extends Phaser.Scene {
       }
       this.grid.push(baris);
     }
+    // T205: dinding saja (tanpa perabot), untuk karakter yang dilempar: memantul di dinding, melayang di atas meja
+    this.gridDinding = this.grid.map((b) => b.slice());
     const tandai = (daftar, nilai) => {
       for (const [x0, y0, w, h] of daftar) for (let y = y0; y < y0 + h; y++) for (let x = x0; x < x0 + w; x++) if (this.grid[y] && this.grid[y][x] !== undefined && this.grid[y][x] !== 1) this.grid[y][x] = nilai;
     };
@@ -454,6 +498,7 @@ export class KantorScene extends Phaser.Scene {
         if (k.pergi) return;
         k.siap = true;
         k.sprite.setVisible(true);
+        this.jahil.muncul(k);
         this.samakan();
       });
       this.pasangKlik(k);
@@ -470,6 +515,7 @@ export class KantorScene extends Phaser.Scene {
     t.aktif = false;
     t.penugasan.clear();
     for (const k of t.anggota.values()) {
+      this.jahil.batal(k); // sedang dijahili: lepaskan dulu, lalu pulang
       k.setStatus('idle');
       k.istirahat = null;
       k.ikonTambahan = null;
@@ -528,6 +574,7 @@ export class KantorScene extends Phaser.Scene {
     if (!k || k.pergi) return;
     k.setStatus(status);
     if (k.siap === false || k.misi) return; // sedang mengantar / menerima tugas: jangan diganggu
+    if (k.jahil) return; // sedang dijahili (dipegang, melayang, jatuh, joget): kembali sendiri setelahnya
     if (status !== 'idle' && k.istirahat) { k.istirahat = null; k.ikonTambahan = null; }
     if (k.istirahat) return; // sedang rehat kopi, kembali nanti
     const tempat = tempatFn();
@@ -542,7 +589,7 @@ export class KantorScene extends Phaser.Scene {
     const semua = this.semuaKarakter();
     const sekarang = this.time.now;
     for (const k of semua) {
-      if (!k.istirahat) continue;
+      if (!k.istirahat || k.jahil) continue;
       if (k.diTujuan(k.istirahat.tempat.jenis)) k.ikonTambahan = IKON.kopi;
       if (sekarang > k.istirahat.sampai) {
         k.istirahat = null;
@@ -552,7 +599,7 @@ export class KantorScene extends Phaser.Scene {
     }
     const sedang = semua.filter((k) => k.istirahat).length;
     if (sedang >= PENGEMBARA_MAKS || Math.random() > 0.25) return;
-    const calon = semua.filter((k) => !k.pergi && !k.misi && !this.tamu.has(k) && !k.istirahat && k.status === 'idle' && !k.berjalan() && k.tujuan && k.tujuan.jenis === 'kursi');
+    const calon = semua.filter((k) => !k.pergi && !k.misi && !k.jahil && !this.tamu.has(k) && !k.istirahat && k.status === 'idle' && !k.berjalan() && k.tujuan && k.tujuan.jenis === 'kursi');
     if (!calon.length) return;
     const k = calon[Math.floor(Math.random() * calon.length)];
     const dipakai = new Set(semua.filter((x) => x.istirahat).map((x) => `${x.istirahat.tempat.tx},${x.istirahat.tempat.ty}`));
@@ -646,6 +693,7 @@ export class KantorScene extends Phaser.Scene {
       this.bicara.tampil(`Tugas baru untuk ${nama}: ${kabar.ringkas || '-'}`, () => a.kepala(), 'Asisten Pribadi');
       return;
     }
+    this.jahil.batal(a); // sedang dijahili: tugas lebih penting
     a.misi = true;
     a.istirahat = null;
     a.ikonTambahan = null;
@@ -659,6 +707,7 @@ export class KantorScene extends Phaser.Scene {
     let sementara = false;
     const dalam = titik.pintuDalam || titik.pintu;
     if (pm && pm.siap !== false && !pm.pergi) {
+      this.jahil.batal(pm);
       pm.misi = true;
       pm.istirahat = null;
       pm.ikonTambahan = null;
@@ -708,6 +757,7 @@ export class KantorScene extends Phaser.Scene {
     if (pm && pm.sprite.visible) {
       pm.ikonTambahan = IKON.selesai;
       this.bicara.tampil(teks, () => (pm.sprite.active ? pm.kepala() : null), `Manajer Proyek · ${nama}`, 4500);
+      this.jahil.rayakan(pm, [...t.anggota.values()]); // konfeti kecil + tim bersorak
       this.time.delayedCall(7000, () => { if (pm.ikonTambahan === IKON.selesai) pm.ikonTambahan = null; });
       return;
     }
@@ -724,6 +774,7 @@ export class KantorScene extends Phaser.Scene {
   // ---------- kamera ----------
   ketuk(x, y) {
     this.bicara.sembunyi();
+    this.jahil.riak(x, y);
     for (const d of this.daerah.values()) {
       if (d.jenis === 'lobi') continue;
       if (x >= d.x && x <= d.x + d.width && y >= d.y && y <= d.y + d.height) {
@@ -743,6 +794,7 @@ export class KantorScene extends Phaser.Scene {
 
   update(_waktu, dt) {
     const zoom = this.cameras.main.zoom;
+    this.jahil.update(dt, zoom); // fisika lemparan dulu, lalu karakter digambar di posisi barunya
     for (const k of this.semuaKarakter()) k.update(Math.min(dt, 100), zoom);
     this.bicara.update(zoom);
     for (const t of this.tim.values()) {

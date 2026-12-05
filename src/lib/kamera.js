@@ -5,12 +5,14 @@ const ZOOM_MAKS = 5;
 const DURASI = 450;
 
 export class Kamera {
-  constructor(scene, { lebar, tinggi, saatKetuk }) {
+  // sibuk(pointer): true kalau sentuhan ini sedang dipakai untuk menjahili karakter (T205) -> kamera tidak bergeser
+  constructor(scene, { lebar, tinggi, saatKetuk, sibuk }) {
     this.scene = scene;
     this.cam = scene.cameras.main;
     this.lebar = lebar;
     this.tinggi = tinggi;
     this.saatKetuk = saatKetuk;
+    this.sibuk = sibuk || (() => false);
     this.modeSemua = true;
     this.tekan = null;
     this.cubit = null;
@@ -50,6 +52,7 @@ export class Kamera {
         return;
       }
       if (!this.tekan || !p.isDown) return;
+      if (this.sibuk(p)) return; // sentuhan dimulai di atas karakter: dipakai untuk colek / tarik, kamera diam
       const dx = p.x - this.tekan.x;
       const dy = p.y - this.tekan.y;
       if (!this.tekan.seret && Math.hypot(dx, dy) > 6) this.tekan.seret = true;
@@ -65,7 +68,7 @@ export class Kamera {
         return;
       }
       // ketukan pada orang/benda yang bisa diklik tidak memfokuskan ruangan
-      const kenaObjek = Array.isArray(diAtas) && diAtas.length > 0;
+      const kenaObjek = (Array.isArray(diAtas) && diAtas.length > 0) || this.sibuk(p);
       if (this.tekan && !this.tekan.seret && !kenaObjek && p.upTime - this.tekan.waktu < 500) {
         const w = this.cam.getWorldPoint(p.x, p.y);
         this.saatKetuk(w.x, w.y);
